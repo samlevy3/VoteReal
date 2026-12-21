@@ -1,0 +1,38 @@
+name: Source check (read-only)
+
+# Fetches live bills and roll calls from each city's API and prints what it found.
+# Writes nothing to the database. Use it after changing an adapter.
+on:
+  workflow_dispatch:
+    inputs:
+      cities:
+        description: 'Cities (space-separated: seattle sf dc). Empty = all.'
+        required: false
+        default: ''
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: ingest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ingest/package-lock.json
+      - run: npm ci
+      - name: Dry run
+        env:
+          DC_LIMS_API_KEY: ${{ secrets.DC_LIMS_API_KEY }}
+          CITIES: ${{ inputs.cities }}
+        run: |
+          args=()
+          for c in $CITIES; do
+            [[ "$c" =~ ^[a-z]+$ ]] || { echo "bad city: $c"; exit 2; }
+            args+=("$c")
+          done
+          npm run dry-run -- "${args[@]}" --days=30 --limit=15
