@@ -59,6 +59,8 @@ Then add the same values as **repository secrets** (`SUPABASE_URL`, `SUPABASE_SE
 
 ### 3. App
 
+Requires Node 22 or newer (`nvm use` picks it up from `.nvmrc`).
+
 ```bash
 cd app
 npm install
