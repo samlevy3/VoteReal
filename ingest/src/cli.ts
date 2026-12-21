@@ -38,6 +38,13 @@ for (const city of CITIES.filter((c) => wanted.length === 0 || wanted.includes(c
     await runJurisdiction({
       jurisdiction: city.id,
       cityName: city.name,
+      memberNoun: city.memberNoun.toLowerCase(),
+      meta: {
+        id: city.id, name: city.name, body_name: city.bodyName, member_noun: city.memberNoun, source: city.source,
+        source_url: city.sourceUrl, contact_url: city.contactUrl ?? null, sort_order: city.sortOrder,
+      },
+      districts: city.districts,
+      routinePatterns: city.routinePatterns,
       adapter: city.adapter(),
       store,
       backfillDays: backfill,

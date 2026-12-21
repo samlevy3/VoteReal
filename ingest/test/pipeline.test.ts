@@ -164,3 +164,49 @@ describe('prepare (official summary, tags, text)', () => {
     expect(store.bills.get('seattle:1')?.hash.startsWith('p2|')).toBe(true);
   });
 });
+
+describe('engagement features in the pipeline', () => {
+  const rows = [{ id: 'ward-1', name: 'Ward 1', geometry: { type: 'Polygon' as const, coordinates: [] }, rep_name: 'Bo', rep_email: 'bo@x.gov', rep_phone: null, rep_url: null }];
+  const cfg = { url: 'x', idField: 'WARD', idPrefix: 'ward', label: (id: string) => `Ward ${id}`, repNameField: 'REP_NAME' };
+
+  it('syncs city settings, district seats, routine flags and vote counts', async () => {
+    const store = new MemoryStore();
+    const v = (id: string, vote: 'yes' | 'no') => ({ memberExternalId: id, memberName: id === '1' ? 'Alex' : 'Bo', vote });
+    const a = adapter({ '1': bill('1', { title: 'Main Street Way Designation Act', outcome: 'passed', decidedOn: '2026-12-01', votes: [v('1', 'yes'), v('2', 'no')] }) }, { '1': 'h' });
+    await runJurisdiction({
+      jurisdiction: 'dc', cityName: 'DC', adapter: a, store, now: NOW, notify: false, log: quiet, extract: null,
+      meta: { id: 'dc', name: 'DC', body_name: 'Council', member_noun: 'Councilmember', source: 'x', source_url: 'https://x', contact_url: null, sort_order: 1 },
+      districts: cfg, loadDistricts: async () => rows,
+    });
+    expect(store.jurisdictions.get('dc')?.body_name).toBe('Council');
+    expect(store.bills.get('dc:1')?.extras?.routineRule).toBe(true);
+    expect(store.members.get('dc:2')).toMatchObject({ seat: 'district', district_id: 'ward-1', email: 'bo@x.gov' });
+    expect(store.members.get('dc:1')).toMatchObject({ seat: 'at_large' });
+  });
+
+  it('treats every member as citywide when a city has no districts (future cities)', async () => {
+    const store = new MemoryStore();
+    await runJurisdiction({ jurisdiction: 'newtown', cityName: 'Newtown', adapter: adapter({}, {}), store, now: NOW, notify: false, log: quiet, extract: null });
+    expect([...store.members.values()].every((m) => m.seat === 'at_large')).toBe(true);
+  });
+
+  it('applies agendas and tells people who voted that a vote is coming up, once', async () => {
+    const store = new MemoryStore();
+    store.tokens.push({ token: 'ExponentPushToken[a]', userId: 'u1', jurisdiction: 'dc' });
+    const push = vi.fn(async (m: { to: string }[]) => ({ sent: m.length, deadTokens: [] }));
+    const a = { ...adapter({ '7': bill('7', { introducedOn: '2026-01-01' }) }, { '7': 'h' }), agenda: async () => [{ externalId: '7', date: '2027-01-06', label: 'On the Jan 6 agenda' }] };
+    await runJurisdiction({ jurisdiction: 'dc', cityName: 'DC', memberNoun: 'councilmember', adapter: a, store, now: NOW, notify: true, push, log: quiet, extract: null });
+    expect(push).not.toHaveBeenCalled(); // nobody voted yet; the notice is still marked as handled
+
+    // Same agenda, someone votes, then the date moves: they get exactly one notice for the new date.
+    store.userVotes.push({ userId: 'u1', billId: store.bills.get('dc:7')!.id, beforeDecision: true });
+    const moved = { ...a, agenda: async () => [{ externalId: '7', date: '2027-01-20', label: 'On the Jan 20 agenda' }] };
+    await runJurisdiction({ jurisdiction: 'dc', cityName: 'DC', memberNoun: 'councilmember', adapter: moved, store, now: NOW, notify: true, push, log: quiet, extract: null });
+    expect(push).toHaveBeenCalledTimes(1);
+    expect(push.mock.calls[0]![0]).toEqual([
+      { to: 'ExponentPushToken[a]', title: 'Vote coming up', body: 'Bill 7: On the Jan 20 agenda. Tell your councilmember how you\'d vote.', data: { billId: store.bills.get('dc:7')!.id } },
+    ]);
+    await runJurisdiction({ jurisdiction: 'dc', cityName: 'DC', memberNoun: 'councilmember', adapter: moved, store, now: NOW, notify: true, push, log: quiet, extract: null });
+    expect(push).toHaveBeenCalledTimes(1);
+  });
+});

@@ -139,4 +139,58 @@ describe('schema', () => {
     const other = await as(U2, `select agreed::int, compared::int from my_alignment('seattle')`);
     expect(other.rows.every((x: any) => x.compared === 0)).toBe(true);
   });
+
+  it('ranks the feed: upcoming first, contested next, routine and voted bills hidden', async () => {
+    await db.exec(`
+      insert into bills (id, jurisdiction_id, external_id, file_number, title, official_title, bill_type, source_url, outcome, decided_on, introduced_on, yes_count, no_count, routine_rule) values
+        ('cccccccc-0000-0000-0000-000000000001', 'dc', 'F1', 'B1', 'Unanimous', 't', 'Bill', 'https://x', 'passed', current_date - 3, current_date - 30, 13, 0, false),
+        ('cccccccc-0000-0000-0000-000000000002', 'dc', 'F2', 'B2', 'Contested', 't', 'Bill', 'https://x', 'passed', current_date - 3, current_date - 30, 7, 6, false),
+        ('cccccccc-0000-0000-0000-000000000003', 'dc', 'F3', 'B3', 'Upcoming', 't', 'Bill', 'https://x', null, null, current_date - 5, 0, 0, false),
+        ('cccccccc-0000-0000-0000-000000000004', 'dc', 'F4', 'B4', 'Street naming', 't', 'Bill', 'https://x', null, null, current_date - 1, 0, 0, true),
+        ('cccccccc-0000-0000-0000-000000000005', 'dc', 'F5', 'B5', 'Voted already', 't', 'Bill', 'https://x', null, null, current_date - 1, 0, 0, false);
+      insert into user_votes (user_id, bill_id, vote) values ('${U2}', 'cccccccc-0000-0000-0000-000000000005', true);
+    `);
+    const titles = async (sql: string) => (await as(U2, sql)).rows.map((r: any) => r.title);
+    // A close, freshly decided vote outranks a bill that's merely pending in committee...
+    expect(await titles(`select title from bill_feed('dc')`)).toEqual(['Contested', 'Upcoming', 'Unanimous']);
+    // ...but a bill with a vote coming up goes first.
+    await db.exec(`update bills set next_vote_on = current_date + 6, next_vote_label = 'On the agenda' where id = 'cccccccc-0000-0000-0000-000000000003'`);
+    expect(await titles(`select title from bill_feed('dc', p_contested_only => true)`)).toEqual(['Contested']);
+    expect(await titles(`select title from bill_feed('dc')`)).toEqual(['Upcoming', 'Contested', 'Unanimous']);
+    expect(await titles(`select title from bill_feed('dc', p_include_routine => true)`)).toEqual(['Upcoming', 'Contested', 'Unanimous', 'Street naming']);
+    const c = await as(null, `select contested, routine from bills where id = 'cccccccc-0000-0000-0000-000000000002'`);
+    expect(c.rows[0]).toEqual({ contested: true, routine: false });
+    await db.exec(`update bills set ai_routine = false where id = 'cccccccc-0000-0000-0000-000000000004'`);
+    expect(await titles(`select title from bill_feed('dc')`)).toContain('Street naming'); // AI overrides the rule
+  });
+
+  it('reports contested alignment separately and by subject', async () => {
+    await db.exec(`update bills set no_count = 1, yes_count = 1, rule_subjects = '{housing}' where id = 'bbbbbbbb-0000-0000-0000-000000000001'`);
+    const r = await as(U1, `select name, agreed::int, compared::int, contested_agreed::int ca, contested_compared::int cc from my_alignment('seattle') order by name`);
+    expect(r.rows).toEqual([
+      { name: 'Alex Rivera', agreed: 1, compared: 2, ca: 1, cc: 1 },
+      { name: 'Bo Chen', agreed: 0, compared: 1, ca: 0, cc: 1 },
+    ]);
+    const bySubject = await as(U1, `select subject, agreed::int, compared::int from my_alignment_by_subject('aaaaaaaa-0000-0000-0000-000000000001')`);
+    expect(bySubject.rows).toEqual([{ subject: 'housing', agreed: 1, compared: 1 }]);
+  });
+
+  it('shows community results only once 25 people have voted, and never to anonymous visitors', async () => {
+    const bill = 'cccccccc-0000-0000-0000-000000000003';
+    const ids = Array.from({ length: 25 }, (_, i) => `dddddddd-0000-0000-0000-${String(i).padStart(12, '0')}`);
+    await db.exec(`insert into auth.users values ${ids.map((id) => `('${id}')`).join(',')}`);
+    for (const [i, id] of ids.slice(0, 24).entries()) await as(id, `insert into user_votes (bill_id, vote) values ('${bill}', ${i % 3 !== 0})`);
+    expect((await as(U1, `select * from community_results(array['${bill}']::uuid[])`)).rows).toEqual([]);
+    await as(ids[24]!, `insert into user_votes (bill_id, vote) values ('${bill}', true)`);
+    const r = await as(U1, `select yes::int, no::int, total::int from community_results(array['${bill}']::uuid[])`);
+    expect(r.rows).toEqual([{ yes: 17, no: 8, total: 25 }]);
+    await expect(as(null, `select * from community_results(array['${bill}']::uuid[])`)).rejects.toThrow(/permission denied/);
+  });
+
+  it('lets users set their own district but not other profile fields', async () => {
+    await as(U1, `update profiles set district_id = 'ward-1'`);
+    expect((await as(U1, `select district_id from profiles`)).rows).toEqual([{ district_id: 'ward-1' }]);
+    await expect(as(U1, `update profiles set id = '${U2}'`)).rejects.toThrow(/permission denied/);
+    expect((await as(null, `select count(*)::int n from districts`)).rows[0]).toEqual({ n: 0 });
+  });
 });

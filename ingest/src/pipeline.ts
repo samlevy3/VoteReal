@@ -1,6 +1,9 @@
+import { assignSeats, fetchDistricts, type DistrictConfig, type DistrictRow } from './districts.ts';
 import { excerpt, extractDocument, type Extracted } from './documents.ts';
+import { Http } from './http.ts';
 import { sendPush, type PushMessage, type PushResult } from './push.ts';
-import type { BillExtras, Store } from './store.ts';
+import { isRoutine } from './routine.ts';
+import type { BillExtras, JurisdictionMeta, Store } from './store.ts';
 import { tagByRules } from './subjects.ts';
 import type { NormalizedBill, SourceAdapter } from './types.ts';
 
@@ -23,6 +26,15 @@ export interface RunOptions {
   log?: (msg: string) => void;
   /** Downloads and extracts official documents; set to null to skip (tests, dry runs). */
   extract?: ((url: string) => Promise<Extracted | null>) | null;
+  /** City settings synced into the jurisdictions table. */
+  meta?: JurisdictionMeta;
+  /** Council district boundaries; omit for bodies elected entirely citywide. */
+  districts?: DistrictConfig;
+  /** Override how district boundaries are loaded (tests). */
+  loadDistricts?: (cfg: DistrictConfig) => Promise<DistrictRow[]>;
+  routinePatterns?: RegExp[];
+  /** e.g. "councilmember", "supervisor" (used in notifications). */
+  memberNoun?: string;
 }
 
 export interface RunSummary {
@@ -42,6 +54,7 @@ export async function runJurisdiction(o: RunOptions): Promise<RunSummary> {
   const summary: RunSummary = { jurisdiction: o.jurisdiction, listed: 0, changed: 0, upserted: 0, failed: 0, pushes: 0 };
 
   try {
+    if (o.meta) await o.store.syncJurisdiction(o.meta);
     const last = await o.store.lastSuccessfulRun(o.jurisdiction);
     const stored = await o.store.storedBills(o.jurisdiction);
     // After a pipeline change, look back over the whole backfill window so every bill is re-processed.
@@ -78,7 +91,7 @@ export async function runJurisdiction(o: RunOptions): Promise<RunSummary> {
           bill.votes.map((v) => ({ externalId: v.memberExternalId, name: v.memberName })),
           false, // active flags are set from the newest roll call below (or from the roster)
         );
-        const { extras, text } = await prepare(bill, o.extract === undefined ? (u) => extractDocument(u) : o.extract, log);
+        const { extras, text } = await prepare(bill, o.extract === undefined ? (u) => extractDocument(u) : o.extract, log, o.routinePatterns);
         const billId = await o.store.upsertBill(o.jurisdiction, bill, l.hash, extras);
         if (text) await o.store.saveBillText(billId, text.text, text.source);
         await o.store.replaceVotes(
@@ -102,6 +115,18 @@ export async function runJurisdiction(o: RunOptions): Promise<RunSummary> {
     if (roster === null && latestRollCall && (!newestKnown || latestRollCall.date >= newestKnown)) {
       await o.store.setActiveMembers(o.jurisdiction, latestRollCall.ids);
       log(`current members (from ${latestRollCall.date} roll call): ${latestRollCall.ids.length}`);
+    }
+
+    await syncSeats(o, log);
+
+    if (o.adapter.agenda) {
+      try {
+        const entries = await o.adapter.agenda(now);
+        const matched = await o.store.applyAgenda(o.jurisdiction, entries);
+        log(`agenda: ${entries.length} upcoming items, ${matched} matched bills`);
+      } catch (err) {
+        log(`agenda skipped: ${(err as Error).message}`);
+      }
     }
 
     summary.pushes = await handleNotices(o, now, log);
@@ -131,6 +156,7 @@ export async function prepare(
   bill: NormalizedBill,
   extract: ((url: string) => Promise<Extracted | null>) | null,
   log: (m: string) => void,
+  routinePatterns: RegExp[] = [],
 ): Promise<{ extras: BillExtras; text: { text: string; source: string } | null }> {
   let officialSummary = bill.officialSummary ?? null;
   const tryExtract = async (url: string) => {
@@ -163,7 +189,32 @@ export async function prepare(
     officialTitle: bill.officialTitle,
     officialSummary: officialSummary?.text,
   });
-  return { extras: { ruleSubjects, officialSummary }, text };
+  const routineRule = isRoutine(`${bill.title} ${bill.officialTitle}`, routinePatterns);
+  return { extras: { ruleSubjects, officialSummary, routineRule }, text };
+}
+
+/** Assign district / at-large seats to the current members. Failures here never fail the run. */
+async function syncSeats(o: RunOptions, log: (m: string) => void) {
+  try {
+    const members = await o.store.activeMembers(o.jurisdiction);
+    if (!o.districts) {
+      await o.store.updateSeats(o.jurisdiction, members.map((m) => ({ ...m, district_id: null, seat: 'at_large' as const })));
+      return;
+    }
+    const rows = await (o.loadDistricts ?? ((cfg) => fetchDistricts(cfg, new Http())))(o.districts);
+    if (!rows.length) {
+      log('districts: none loaded; leaving seats unchanged');
+      return;
+    }
+    await o.store.syncDistricts(o.jurisdiction, rows);
+    const { updates, unmatchedDistricts } = assignSeats(o.districts, rows, members);
+    await o.store.updateSeats(o.jurisdiction, updates);
+    const atLarge = updates.filter((u) => u.seat === 'at_large').length;
+    log(`districts: ${rows.length} loaded, ${updates.length - atLarge} members matched, ${atLarge} at-large` +
+      (unmatchedDistricts.length ? `; WARNING no member found for ${unmatchedDistricts.join(', ')}` : ''));
+  } catch (err) {
+    log(`districts skipped: ${(err as Error).message}`);
+  }
 }
 
 async function handleNotices(o: RunOptions, now: Date, log: (m: string) => void): Promise<number> {
@@ -202,6 +253,24 @@ async function handleNotices(o: RunOptions, now: Date, log: (m: string) => void)
     pushes += await deliver(o, push, messages, log);
   }
   await o.store.markNotified(pendingDecided.map((b) => b.billId), 'decided');
+
+  // Vote coming up -> people who already voted on that bill.
+  const scheduled = await o.store.pendingScheduled(o.jurisdiction);
+  if (o.notify && scheduled.length) {
+    const byId = new Map(scheduled.map((b) => [b.billId, b]));
+    const recipients = await o.store.tokensForDecided(scheduled.map((b) => b.billId));
+    const perToken = new Map<string, string[]>();
+    for (const r of recipients) perToken.set(r.token, [...(perToken.get(r.token) ?? []), r.billId]);
+    const messages: PushMessage[] = [...perToken].map(([token, ids]) => {
+      if (ids.length === 1) {
+        const b = byId.get(ids[0]!)!;
+        return { to: token, title: 'Vote coming up', body: `${b.title}: ${b.label}. Tell your ${o.memberNoun ?? 'councilmember'} how you'd vote.`, data: { billId: b.billId } };
+      }
+      return { to: token, title: `${ids.length} bills you voted on are coming up`, body: 'Tell your representatives how you would vote.', data: { screen: 'history' } };
+    });
+    pushes += await deliver(o, push, messages, log);
+  }
+  for (const b of scheduled) await o.store.markScheduled(b.billId, b.key);
   return pushes;
 }
 

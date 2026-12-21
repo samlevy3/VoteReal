@@ -1,12 +1,32 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import type { DistrictRow, MemberLite, SeatUpdate } from './districts.ts';
 import type { AiSummary, EnrichCandidate, EnrichStore, PendingBatch } from './enrich.ts';
 import type { SubjectId } from './subjects.ts';
-import type { CouncilVote, NormalizedBill, NormalizedMember } from './types.ts';
+import type { AgendaEntry, CouncilVote, NormalizedBill, NormalizedMember } from './types.ts';
 
 /** Extra fields the pipeline computes for a bill (tags, extracted text). */
 export interface BillExtras {
   ruleSubjects: SubjectId[];
   officialSummary: { text: string; label: string; url: string } | null;
+  routineRule?: boolean;
+}
+
+export interface JurisdictionMeta {
+  id: string;
+  name: string;
+  body_name: string;
+  member_noun: string;
+  source: string;
+  source_url: string;
+  contact_url: string | null;
+  sort_order: number;
+}
+
+export interface ScheduledNotice {
+  billId: string;
+  title: string;
+  label: string;
+  key: string;
 }
 
 export interface StoredBill {
@@ -45,7 +65,19 @@ export interface Store {
   /** Push tokens of users who voted on these bills before they were decided, with decided alerts on. */
   tokensForDecided(billIds: string[]): Promise<{ token: string; userId: string; billId: string }[]>;
   deleteTokens(tokens: string[]): Promise<void>;
+  syncJurisdiction(meta: JurisdictionMeta): Promise<void>;
+  syncDistricts(jurisdiction: string, rows: DistrictRow[]): Promise<void>;
+  activeMembers(jurisdiction: string): Promise<MemberLite[]>;
+  updateSeats(jurisdiction: string, updates: SeatUpdate[]): Promise<void>;
+  /** Mark bills on upcoming agendas; clears agenda marks that no longer apply. Returns bills matched. */
+  applyAgenda(jurisdiction: string, entries: AgendaEntry[]): Promise<number>;
+  pendingScheduled(jurisdiction: string): Promise<ScheduledNotice[]>;
+  markScheduled(billId: string, key: string): Promise<void>;
 }
+
+/** Identifies one "vote coming up" state, so each is announced once. */
+export const scheduledKey = (b: { next_vote_on: string | null; next_vote_label: string | null }) =>
+  `${b.next_vote_on ?? ''}|${b.next_vote_label ?? ''}`;
 
 const CHUNK = 500;
 const chunks = <T>(xs: T[], n = CHUNK) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
@@ -165,12 +197,19 @@ export class SupabaseStore implements Store, EnrichStore {
           outcome: b.outcome, source_url: b.sourceUrl, documents: b.documents, sponsors: b.sponsors,
           withdrawn: !!b.dead && !b.outcome, source_hash: hash, updated_at: new Date().toISOString(),
           committees: b.committees ?? [],
+          yes_count: b.votes.filter((v) => v.vote === 'yes').length,
+          no_count: b.votes.filter((v) => v.vote === 'no').length,
+          // Stage-based "vote coming up" (agenda-based marks are re-applied after this upsert).
+          next_vote_on: !b.outcome && b.nextVote ? b.nextVote.date : null,
+          next_vote_label: !b.outcome && b.nextVote ? b.nextVote.label : null,
+          next_vote_source: !b.outcome && b.nextVote ? 'stage' : null,
           ...(extras
             ? {
                 rule_subjects: extras.ruleSubjects,
                 official_summary: extras.officialSummary?.text ?? null,
                 official_summary_label: extras.officialSummary?.label ?? null,
                 official_summary_url: extras.officialSummary?.url ?? null,
+                routine_rule: extras.routineRule ?? false,
               }
             : {}),
         },
@@ -242,13 +281,14 @@ export class SupabaseStore implements Store, EnrichStore {
     return out;
   }
 
-  async saveAi(billId: string, r: { summary: AiSummary | null; subjects: SubjectId[]; model: string; inputHash: string }) {
+  async saveAi(billId: string, r: { summary: AiSummary | null; subjects: SubjectId[]; routine: boolean | null; model: string; inputHash: string }) {
     check(
       await this.db
         .from('bills')
         .update({
           ai_summary: r.summary,
           ai_subjects: r.subjects,
+          ai_routine: r.routine,
           ai_model: r.model,
           ai_generated_at: new Date().toISOString(),
           ai_input_hash: r.inputHash,
@@ -256,6 +296,72 @@ export class SupabaseStore implements Store, EnrichStore {
         .eq('id', billId),
       'saveAi',
     );
+  }
+
+  async syncJurisdiction(m: JurisdictionMeta) {
+    check(await this.db.from('jurisdictions').upsert(m), 'syncJurisdiction');
+  }
+
+  async syncDistricts(j: string, rows: DistrictRow[]) {
+    if (!rows.length) return;
+    check(
+      await this.db.from('districts').upsert(rows.map((r) => ({ ...r, jurisdiction_id: j, updated_at: new Date().toISOString() }))),
+      'syncDistricts',
+    );
+    const keep = `(${rows.map((r) => `"${r.id}"`).join(',')})`;
+    check(await this.db.from('districts').delete().eq('jurisdiction_id', j).not('id', 'in', keep), 'syncDistricts prune');
+  }
+
+  async activeMembers(j: string): Promise<MemberLite[]> {
+    return check(
+      await this.db.from('members').select('id, name, email, phone, website').eq('jurisdiction_id', j).eq('active', true),
+      'activeMembers',
+    );
+  }
+
+  async updateSeats(j: string, updates: SeatUpdate[]) {
+    for (const u of updates) {
+      const { id, ...fields } = u;
+      check(await this.db.from('members').update(fields).eq('id', id).eq('jurisdiction_id', j), 'updateSeats');
+    }
+    // Former members keep no seat.
+    check(await this.db.from('members').update({ seat: null, district_id: null }).eq('jurisdiction_id', j).eq('active', false), 'clear seats');
+  }
+
+  async applyAgenda(j: string, entries: AgendaEntry[]) {
+    // Drop agenda marks that are no longer listed (or are in the past).
+    check(
+      await this.db.from('bills').update({ next_vote_on: null, next_vote_label: null, next_vote_source: null })
+        .eq('jurisdiction_id', j).eq('next_vote_source', 'agenda')
+        .not('external_id', 'in', `(${entries.map((e) => `"${e.externalId}"`).join(',') || '""'})`),
+      'applyAgenda clear',
+    );
+    let matched = 0;
+    for (const e of entries) {
+      const rows = check(
+        await this.db.from('bills').update({ next_vote_on: e.date, next_vote_label: e.label, next_vote_source: 'agenda' })
+          .eq('jurisdiction_id', j).eq('external_id', e.externalId).is('outcome', null).select('id'),
+        'applyAgenda',
+      );
+      matched += rows.length;
+    }
+    return matched;
+  }
+
+  async pendingScheduled(j: string): Promise<ScheduledNotice[]> {
+    const rows = check(
+      await this.db.from('bills').select('id, title, next_vote_on, next_vote_label, notified_scheduled_key')
+        .eq('jurisdiction_id', j).is('outcome', null).not('next_vote_label', 'is', null).limit(2000),
+      'pendingScheduled',
+    );
+    return rows
+      .map((r) => ({ billId: r.id, title: r.title, label: r.next_vote_label as string, key: scheduledKey(r), prev: r.notified_scheduled_key }))
+      .filter((r) => r.key !== r.prev)
+      .map(({ prev: _prev, ...r }) => r);
+  }
+
+  async markScheduled(billId: string, key: string) {
+    check(await this.db.from('bills').update({ notified_scheduled_key: key }).eq('id', billId), 'markScheduled');
   }
 
   async replaceVotes(billId: string, votes: { memberId: string; vote: CouncilVote }[]) {

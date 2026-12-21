@@ -184,3 +184,34 @@ describe('dc lims: real detail shape', () => {
     expect(cleanSummary(null)).toBeNull();
   });
 });
+
+describe('dc lims: upcoming votes', () => {
+  it('flags bills that passed first reading but not final reading', async () => {
+    const { stageOf } = await import('../src/dclims.ts');
+    const first = [{ action: 'First Reading', actionDate: '2026-12-01T00:00:00', attachment: null, voteDetails: { voteResult: 'Approved', votes: [] } }];
+    expect(stageOf(first, false, false)?.label).toMatch(/final vote expected/);
+    expect(stageOf(first, true, false)).toBeNull();
+    expect(stageOf([], false, false)).toBeNull();
+  });
+
+  it('finds bill numbers in agenda text in canonical form', async () => {
+    const { billNumbersIn } = await import('../src/dclims.ts');
+    expect(billNumbersIn('Final reading: B26-0412, B 26-12 and B26-0412 again; PR26-0099 is a resolution')).toEqual(['B26-0412', 'B26-0012']);
+  });
+
+  it('reads upcoming agendas and ignores past ones', async () => {
+    const agendas = [
+      { legislationNumber: 'AG26-0040', title: 'FORTIETH LEGISLATIVE MEETING', introductionDate: 'Jan 06, 2027', lawNumber: null, legislationHistory: [{ actionDate: 'Jan 06, 2027', actionDescription: null, downloadURL: 'https://x/ag40.pdf' }] },
+      { legislationNumber: 'AG26-0036', title: 'OLD', introductionDate: 'Sep 22, 2026', lawNumber: null, legislationHistory: [{ actionDate: 'Sep 22, 2026', actionDescription: null, downloadURL: 'https://x/ag36.pdf' }] },
+    ];
+    const extracted: string[] = [];
+    const a = dcLimsAdapter(
+      { apiKey: 'k', now: () => new Date('2026-12-21'), extract: async (u) => (extracted.push(u), { text: 'Final reading on B26-0259 and B26-0090' }) },
+      new Http({ fetch: fakeFetch([['/BulkData/26/26', agendas]]), minIntervalMs: 0 }),
+    );
+    const entries = await a.agenda!(new Date('2026-12-21T12:00:00Z'));
+    expect(extracted).toEqual(['https://x/ag40.pdf']);
+    expect(entries.map((e) => [e.externalId, e.date])).toEqual([['B26-0259', '2027-01-06'], ['B26-0090', '2027-01-06']]);
+    expect(entries[0]!.label).toBe('On the Jan 6 legislative meeting agenda');
+  });
+});

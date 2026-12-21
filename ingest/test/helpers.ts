@@ -1,5 +1,7 @@
 import type { Fetch } from '../src/http.ts';
-import type { BillExtras, PendingNotice, Store, StoredBill } from '../src/store.ts';
+import type { DistrictRow, MemberLite, SeatUpdate } from '../src/districts.ts';
+import { scheduledKey, type BillExtras, type JurisdictionMeta, type PendingNotice, type ScheduledNotice, type Store, type StoredBill } from '../src/store.ts';
+import type { AgendaEntry } from '../src/types.ts';
 import type { CouncilVote, NormalizedBill, NormalizedMember } from '../src/types.ts';
 
 /** fetch stub: routes are [predicate-substring, body]; first substring match wins. */
@@ -23,7 +25,11 @@ interface MemBill extends NormalizedBill {
 
 export class MemoryStore implements Store {
   runs: { j: string; ok: boolean; error?: string }[] = [];
-  members = new Map<string, { id: string; name: string; active: boolean; title?: string | null }>(); // key j:ext
+  members = new Map<string, { id: string; name: string; active: boolean; title?: string | null; seat?: string | null; district_id?: string | null; email?: string | null }>(); // key j:ext
+  jurisdictions = new Map<string, JurisdictionMeta>();
+  districts = new Map<string, DistrictRow[]>();
+  agenda = new Map<string, { date: string; label: string; source: 'agenda' }>(); // bill id
+  scheduledSent = new Map<string, string>();
   bills = new Map<string, MemBill>(); // key j:ext
   votes = new Map<string, { memberId: string; vote: CouncilVote }[]>();
   userVotes: { userId: string; billId: string; beforeDecision: boolean }[] = [];
@@ -91,4 +97,35 @@ export class MemoryStore implements Store {
       .flatMap((v) => this.tokens.filter((t) => t.userId === v.userId).map((t) => ({ token: t.token, userId: t.userId, billId: v.billId })));
   }
   async deleteTokens(t: string[]) { this.deleted.push(...t); }
+  async syncJurisdiction(m: JurisdictionMeta) { this.jurisdictions.set(m.id, m); }
+  async syncDistricts(j: string, rows: DistrictRow[]) { this.districts.set(j, rows); }
+  async activeMembers(j: string): Promise<MemberLite[]> {
+    return [...this.members.entries()].filter(([k, m]) => k.startsWith(`${j}:`) && m.active)
+      .map(([, m]) => ({ id: m.id, name: m.name, email: m.email ?? null, phone: null, website: null }));
+  }
+  async updateSeats(_j: string, updates: SeatUpdate[]) {
+    for (const u of updates) for (const m of this.members.values()) if (m.id === u.id) Object.assign(m, { seat: u.seat, district_id: u.district_id, email: u.email });
+  }
+  private nextVote(b: MemBill) {
+    const a = this.agenda.get(b.id);
+    if (b.outcome) return { next_vote_on: null, next_vote_label: null };
+    if (a) return { next_vote_on: a.date, next_vote_label: a.label };
+    return { next_vote_on: b.nextVote?.date ?? null, next_vote_label: b.nextVote?.label ?? null };
+  }
+  async applyAgenda(j: string, entries: AgendaEntry[]) {
+    for (const [id] of this.agenda) if (![...this.bills.values()].some((b) => b.id === id && entries.some((e) => e.externalId === b.externalId))) this.agenda.delete(id);
+    let n = 0;
+    for (const e of entries) {
+      const b = this.bills.get(`${j}:${e.externalId}`);
+      if (b && !b.outcome) (this.agenda.set(b.id, { date: e.date, label: e.label, source: 'agenda' }), n++);
+    }
+    return n;
+  }
+  async pendingScheduled(j: string): Promise<ScheduledNotice[]> {
+    return [...this.bills.entries()].filter(([k]) => k.startsWith(`${j}:`)).map(([, b]) => ({ b, nv: this.nextVote(b) }))
+      .filter(({ nv }) => nv.next_vote_label)
+      .map(({ b, nv }) => ({ billId: b.id, title: b.title, label: nv.next_vote_label!, key: scheduledKey(nv) }))
+      .filter((n) => this.scheduledSent.get(n.billId) !== n.key);
+  }
+  async markScheduled(billId: string, key: string) { this.scheduledSent.set(billId, key); }
 }

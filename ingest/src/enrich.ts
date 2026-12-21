@@ -6,7 +6,7 @@ import { isSubject, SUBJECT_IDS, SUBJECTS, type SubjectId } from './subjects.ts'
 
 export const AI_MODEL = 'claude-haiku-5-5';
 /** Bump when the prompt or schema changes; every bill is regenerated on the next run. */
-export const PROMPT_VERSION = 'v1';
+export const PROMPT_VERSION = 'v2';
 const MAX_TEXT_CHARS = 40_000; // ~10k tokens of bill text, well under the 100k price threshold
 const MAX_PER_BATCH = 1_000;
 
@@ -43,7 +43,7 @@ export interface EnrichStore {
   recordBatch(id: string, billIds: string[], inputHashes: string[], model: string): Promise<void>;
   finishBatch(id: string, status: 'done' | 'failed', error?: string): Promise<void>;
   enrichCandidates(): Promise<EnrichCandidate[]>;
-  saveAi(billId: string, r: { summary: AiSummary | null; subjects: SubjectId[]; model: string; inputHash: string }): Promise<void>;
+  saveAi(billId: string, r: { summary: AiSummary | null; subjects: SubjectId[]; routine: boolean | null; model: string; inputHash: string }): Promise<void>;
 }
 
 /** The slice of the Anthropic batch API we use; easy to fake in tests. */
@@ -62,7 +62,9 @@ Rules:
 - Write for a general reader at about an 8th-grade level. Expand acronyms on first use.
 - Describe what the bill would do "as written". If the text is a later version, describe that version.
 - If the text is too thin or unclear to summarize reliably, set confidence to "low".
-- Pick 1-3 subjects from the allowed list that best describe the bill's main topics.`;
+- Pick 1-3 subjects from the allowed list that best describe the bill's main topics.
+- Mark routine = true only for ceremonial or housekeeping items with little policy effect: naming or designating places,
+  extending a deadline or property-disposition authority, confirming appointments, accepting grants, or technical corrections.`;
 
 const TOOL = {
   name: TOOL_NAME,
@@ -82,9 +84,10 @@ const TOOL = {
         maxItems: 3,
         description: `Subject ids. Allowed: ${SUBJECT_IDS.map((s) => `${s} (${SUBJECTS[s]})`).join(', ')}.`,
       },
+      routine: { type: 'boolean', description: 'True for ceremonial or housekeeping items with little policy effect.' },
       confidence: { type: 'string', enum: ['high', 'low'] },
     },
-    required: ['one_liner', 'bullets', 'who_it_affects', 'yes_means', 'no_means', 'subjects', 'confidence'],
+    required: ['one_liner', 'bullets', 'who_it_affects', 'yes_means', 'no_means', 'subjects', 'routine', 'confidence'],
   },
 } as const;
 
@@ -132,7 +135,7 @@ const sentence = (v: unknown, max: number) => {
 };
 
 /** Validate and normalize the model's tool input. Returns null if unusable. */
-export function parseAiOutput(content: unknown[]): { summary: AiSummary | null; subjects: SubjectId[] } | null {
+export function parseAiOutput(content: unknown[]): { summary: AiSummary | null; subjects: SubjectId[]; routine: boolean | null } | null {
   const block = content.find((b): b is { type: 'tool_use'; name: string; input: Record<string, unknown> } =>
     typeof b === 'object' && b !== null && (b as { type?: string }).type === 'tool_use' && (b as { name?: string }).name === TOOL_NAME,
   );
@@ -150,7 +153,7 @@ export function parseAiOutput(content: unknown[]): { summary: AiSummary | null; 
     ? { one_liner: one, bullets, who_it_affects: who, yes_means: yes, no_means: no }
     : null;
   if (!summary && subjects.length === 0) return null;
-  return { summary, subjects };
+  return { summary, subjects, routine: typeof i.routine === 'boolean' ? i.routine : null };
 }
 
 export interface EnrichSummary {

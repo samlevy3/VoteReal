@@ -19,6 +19,7 @@ const good = {
   yes_means: 'Tenants get more notice of big rent increases.',
   no_means: 'Current notice rules stay in place.',
   subjects: ['housing', 'not_a_subject'],
+  routine: false,
   confidence: 'high',
 };
 
@@ -30,12 +31,18 @@ describe('AI output parsing', () => {
   });
 
   it('drops the summary when the model reports low confidence but keeps tags', () => {
-    expect(parseAiOutput(toolUse({ ...good, confidence: 'low' }))).toEqual({ summary: null, subjects: ['housing'] });
+    expect(parseAiOutput(toolUse({ ...good, confidence: 'low' }))).toEqual({ summary: null, subjects: ['housing'], routine: false });
   });
 
   it('rejects missing or malformed output', () => {
     expect(parseAiOutput([{ type: 'text', text: 'hi' }])).toBeNull();
     expect(parseAiOutput(toolUse({ subjects: [], confidence: 'high' }))).toBeNull();
+  });
+
+  it('reads the routine flag, leaving it unset when missing', () => {
+    expect(parseAiOutput(toolUse({ ...good, routine: true }))?.routine).toBe(true);
+    const { routine: _r, ...noRoutine } = good;
+    expect(parseAiOutput(toolUse(noRoutine))?.routine).toBeNull();
   });
 
   it('truncates overly long fields', () => {

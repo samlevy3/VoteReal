@@ -1,20 +1,49 @@
+// Every city is defined here. Adding a city = one entry (see README, "Adding a city").
+// The ingest job syncs these settings into the database (jurisdictions, districts), so no
+// schema change is needed for a new city.
 import { dcLimsAdapter } from './dclims.ts';
+import type { DistrictConfig } from './districts.ts';
 import { Http } from './http.ts';
 import { legistarAdapter } from './legistar.ts';
 import type { SourceAdapter } from './types.ts';
 
 export interface City {
-  id: string; // matches public.jurisdictions.id
+  /** Stable id, used in URLs and the database. */
+  id: string;
   name: string;
+  /** Full legislative body, e.g. "City Council". */
+  bodyName: string;
+  /** What one member is called, e.g. "Councilmember", "Supervisor". */
+  memberNoun: string;
+  /** Where people can browse the official record. */
+  sourceUrl: string;
+  /** General contact page for the body (used when a member has no email or site). */
+  contactUrl?: string;
+  sortOrder: number;
+  /** 'legistar' | 'dc_lims' | ... informational. */
+  source: string;
   adapter: () => SourceAdapter;
   /** Env vars this city needs; the city is skipped (with a warning) if any are missing. */
   requires?: string[];
+  /** Council district boundaries (omit for a body elected entirely citywide). */
+  districts?: DistrictConfig;
+  /** Extra title patterns that mark routine items in this city. */
+  routinePatterns?: RegExp[];
 }
+
+const arcgisGeoJson = (layerUrl: string, outFields: string) =>
+  `${layerUrl}/query?where=1%3D1&outFields=${encodeURIComponent(outFields)}&outSR=4326&f=geojson&geometryPrecision=5`;
 
 export const CITIES: City[] = [
   {
     id: 'seattle',
     name: 'Seattle',
+    bodyName: 'City Council',
+    memberNoun: 'Councilmember',
+    source: 'legistar',
+    sourceUrl: 'https://seattle.legistar.com',
+    contactUrl: 'https://www.seattle.gov/council/meet-the-council',
+    sortOrder: 1,
     adapter: () =>
       legistarAdapter(
         {
@@ -28,10 +57,53 @@ export const CITIES: City[] = [
         },
         new Http(),
       ),
+    districts: {
+      url: arcgisGeoJson(
+        'https://services.arcgis.com/ZOyb2t4B0UYuYNYH/arcgis/rest/services/Seattle_City_Council_Districts_including_Water/FeatureServer/1',
+        'C_DISTRICT',
+      ),
+      idField: 'C_DISTRICT',
+      idPrefix: 'district',
+      label: (id) => `District ${id}`,
+      // Seattle's layer has no member names. Fill this in from https://www.seattle.gov/council
+      // (name as Legistar spells it -> district number); the source check warns while it's empty.
+      memberDistricts: {},
+    },
+  },
+  {
+    id: 'dc',
+    name: 'Washington, DC',
+    bodyName: 'Council of the District of Columbia',
+    memberNoun: 'Councilmember',
+    source: 'dc_lims',
+    sourceUrl: 'https://lims.dccouncil.gov',
+    contactUrl: 'https://dccouncil.gov/councilmembers/',
+    sortOrder: 2,
+    requires: ['DC_LIMS_API_KEY'],
+    adapter: () => dcLimsAdapter({ apiKey: process.env.DC_LIMS_API_KEY! }, new Http({ minIntervalMs: 300 })),
+    districts: {
+      url: arcgisGeoJson(
+        'https://maps2.dcgis.dc.gov/dcgis/rest/services/DCGIS_DATA/Administrative_Other_Boundaries/MapServer/53',
+        'WARD,REP_NAME,REP_EMAIL,REP_PHONE,WEB_URL',
+      ),
+      idField: 'WARD',
+      idPrefix: 'ward',
+      label: (id) => `Ward ${id}`,
+      repNameField: 'REP_NAME',
+      repEmailField: 'REP_EMAIL',
+      repPhoneField: 'REP_PHONE',
+      repUrlField: 'WEB_URL',
+    },
   },
   {
     id: 'sf',
     name: 'San Francisco',
+    bodyName: 'Board of Supervisors',
+    memberNoun: 'Supervisor',
+    source: 'legistar',
+    sourceUrl: 'https://sfgov.legistar.com',
+    contactUrl: 'https://sfbos.org/supervisors',
+    sortOrder: 3,
     adapter: () =>
       legistarAdapter(
         {
@@ -44,11 +116,13 @@ export const CITIES: City[] = [
         },
         new Http(),
       ),
-  },
-  {
-    id: 'dc',
-    name: 'DC',
-    requires: ['DC_LIMS_API_KEY'],
-    adapter: () => dcLimsAdapter({ apiKey: process.env.DC_LIMS_API_KEY! }, new Http({ minIntervalMs: 250 })),
+    districts: {
+      url: 'https://data.sfgov.org/resource/hcgx-vtsb.geojson',
+      idField: 'sup_dist',
+      idPrefix: 'district',
+      label: (id) => `District ${id}`,
+      repNameField: 'sup_name',
+    },
+    routinePatterns: [/\bcommendation\b|\bcertificate of honor\b/i],
   },
 ];

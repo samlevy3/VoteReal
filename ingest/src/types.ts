@@ -34,6 +34,15 @@ export interface NormalizedBill {
   summaryDoc?: { label: string; url: string } | null;
   /** Bill text documents, best first (latest version first). Used as AI input. */
   textDocs?: { label: string; url: string }[];
+  /** Where the bill stands relative to its next full-body vote (e.g. passed first reading). */
+  nextVote?: { date: string | null; label: string } | null;
+}
+
+/** A bill on an upcoming meeting agenda of the full body. */
+export interface AgendaEntry {
+  externalId: string;
+  date: string; // YYYY-MM-DD
+  label: string;
 }
 
 /** A cheap fingerprint of a bill as listed, used to skip unchanged bills. */
@@ -49,4 +58,6 @@ export interface SourceAdapter {
   listBills(since: Date): Promise<BillListing[]>;
   /** Full detail for one bill, including the final roll call if decided. */
   bill(externalId: string): Promise<NormalizedBill | null>;
+  /** Bills scheduled for an upcoming full-body vote, if the source publishes agendas. */
+  agenda?(now: Date): Promise<AgendaEntry[]>;
 }

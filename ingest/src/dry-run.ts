@@ -1,6 +1,8 @@
 // Read-only check against the live sources: fetches bills and roll calls, writes nothing.
 // Usage: npm run dry-run -- [city ...] [--days=30] [--limit=15]
 import { CITIES } from './cities.ts';
+import { fetchDistricts } from './districts.ts';
+import { Http } from './http.ts';
 
 const args = process.argv.slice(2);
 const opt = (name: string, dflt: number) => Number(args.find((a) => a.startsWith(`--${name}=`))?.split('=')[1] ?? dflt);
@@ -21,6 +23,26 @@ for (const city of CITIES.filter((c) => wanted.length === 0 || wanted.includes(c
     const roster = await adapter.members();
     console.log(roster ? `roster (${roster.length}): ${roster.map((m) => `${m.name}${m.title ? ` [${m.title}]` : ''}`).join('; ')}` : 'roster: derived from roll calls');
 
+    if (city.districts) {
+      try {
+        const rows = await fetchDistricts(city.districts, new Http());
+        const withRep = rows.filter((r) => r.rep_name).length;
+        const fallback = Object.keys(city.districts.memberDistricts ?? {}).length;
+        console.log(`districts: ${rows.length} loaded (${rows.map((r) => r.name).join(', ')}); ` +
+          `${withRep} name their representative` + (withRep < rows.length && fallback < rows.length - withRep
+            ? `; WARNING: add memberDistricts for the rest in cities.ts` : ''));
+      } catch (e) {
+        failures++;
+        console.log(`districts FAILED: ${(e as Error).message}`);
+      }
+    } else {
+      console.log('districts: none (all members treated as citywide)');
+    }
+    if (adapter.agenda) {
+      const agenda = await adapter.agenda(new Date()).catch((e) => (console.log(`agenda FAILED: ${(e as Error).message}`), []));
+      console.log(`agenda: ${agenda.length} items on upcoming meetings${agenda.length ? ` (e.g. ${agenda.slice(0, 3).map((a) => `${a.externalId} ${a.date}`).join(', ')})` : ''}`);
+    }
+
     const since = new Date(Date.now() - days * 86_400_000);
     const listings = await adapter.listBills(since);
     console.log(`listed ${listings.length} bills changed in the last ${days} days; fetching ${Math.min(limit, listings.length)}`);
@@ -34,6 +56,7 @@ for (const city of CITIES.filter((c) => wanted.length === 0 || wanted.includes(c
         console.log(`  ${l.externalId}: not found`);
         continue;
       }
+      if (b.nextVote) console.log(`    next vote: ${b.nextVote.label}`);
       if (b.dead) dead++;
       else if (b.outcome) decided++;
       else upcoming++;

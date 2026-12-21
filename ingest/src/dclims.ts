@@ -1,12 +1,14 @@
 // DC Council LIMS public API adapter.
 // Base: https://lims.dccouncil.gov/api/v2/PublicData/  (requires an API key in the Authorization header;
 // request one from the DC Council). Field names verified against live LegislationDetails responses.
+import { extractDocument } from './documents.ts';
 import { Http } from './http.ts';
 import { isCeremonial, nameSlug, normalizeVote, toDate } from './normalize.ts';
-import type { BillListing, NormalizedBill, NormalizedMember, SourceAdapter } from './types.ts';
+import type { AgendaEntry, BillListing, NormalizedBill, NormalizedMember, SourceAdapter } from './types.ts';
 
 const BASE = 'https://lims.dccouncil.gov/api/v2/PublicData';
-const BILLS_CATEGORY = 1; // /LegislationCategories: 1 = Bill, 6 = Resolution
+const BILLS_CATEGORY = 1; // /LegislationCategories: 1 = Bill, 6 = Resolution, 26 = Agenda
+const AGENDA_CATEGORY = 26;
 
 interface LimsHistory {
   actionDate: string; // "Mar 4, 2026"
@@ -83,7 +85,22 @@ export function pickFinalAction(actions: LimsAction[], subCategory?: string | nu
   return undefined;
 }
 
-export function dcLimsAdapter(opts: { apiKey: string; now?: () => Date }, http = new Http()): SourceAdapter {
+/** Permanent bills that passed first reading but not final reading are next in line for a vote. */
+export function stageOf(actions: LimsAction[], decided: boolean, dead: boolean): NormalizedBill['nextVote'] {
+  if (decided || dead) return null;
+  const firstPassed = actions.some((a) => /first reading/i.test(a.action) && a.voteDetails && PASSED.test(a.voteDetails.voteResult ?? ''));
+  return firstPassed ? { date: null, label: 'Passed its first vote; final vote expected at an upcoming legislative meeting' } : null;
+}
+
+/** Bill numbers like B26-0412 mentioned in an agenda's text. */
+export function billNumbersIn(text: string): string[] {
+  return [...new Set([...text.matchAll(/\bB\s?(\d{2})\s?-\s?(\d{1,4})\b/g)].map((m) => `B${m[1]}-${m[2]!.padStart(4, '0')}`))];
+}
+
+export function dcLimsAdapter(
+  opts: { apiKey: string; now?: () => Date; extract?: typeof extractDocument },
+  http = new Http(),
+): SourceAdapter {
   const headers = { Authorization: opts.apiKey };
   const now = opts.now ?? (() => new Date());
   const listings = new Map<string, LimsListing>();
@@ -110,6 +127,29 @@ export function dcLimsAdapter(opts: { apiKey: string; now?: () => Date }, http =
             externalId: leg.legislationNumber,
             hash: `${leg.legislationHistory.length}|${lastAction?.actionDescription ?? ''}|${leg.lawNumber ?? ''}`,
           });
+        }
+      }
+      return out;
+    },
+
+    // Legislative meeting agendas (PDFs). DC doesn't always post them, so this is a bonus signal;
+    // stage-based "final vote expected" covers bills without a posted agenda.
+    async agenda(at: Date): Promise<AgendaEntry[]> {
+      const today = at.toISOString().slice(0, 10);
+      const rows =
+        (await http.json<LimsListing[]>(`${BASE}/BulkData/${AGENDA_CATEGORY}/${councilPeriod(at)}`, { method: 'POST', headers })) ?? [];
+      const upcoming = rows.filter((r) => {
+        const d = toDate((r as unknown as { introductionDate?: string }).introductionDate ?? r.legislationHistory[0]?.actionDate);
+        return d && d >= today;
+      });
+      const out: AgendaEntry[] = [];
+      for (const a of upcoming) {
+        const date = toDate((a as unknown as { introductionDate?: string }).introductionDate ?? a.legislationHistory[0]?.actionDate)!;
+        const pdf = a.legislationHistory.find((h) => h.downloadURL)?.downloadURL;
+        if (!pdf) continue;
+        const doc = await (opts.extract ?? extractDocument)(pdf).catch(() => null);
+        for (const n of billNumbersIn(doc?.text ?? '')) {
+          out.push({ externalId: n, date, label: `On the ${new Date(`${date}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} legislative meeting agenda` });
         }
       }
       return out;
@@ -179,6 +219,7 @@ export function dcLimsAdapter(opts: { apiKey: string; now?: () => Date }, http =
           vote: normalizeVote(v.vote === 'Recused' ? 'abstain' : v.vote === 'Present' ? 'other' : v.vote),
         })),
         dead: !final && (!!details?.withdrawnDate || (!!lastAction && DEAD.test(lastAction.actionDescription))),
+        nextVote: stageOf(actions, !!final, !final && (!!details?.withdrawnDate || (!!lastAction && DEAD.test(lastAction.actionDescription)))),
         committees: [...new Set(committees)],
         officialSummary: summary ? { text: summary, label: 'Council bill summary', url: sourceUrl } : null,
         textDocs: dedupe([...textDocs, ...reports]).slice(0, 3),

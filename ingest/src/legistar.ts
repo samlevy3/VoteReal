@@ -2,7 +2,7 @@
 // Docs: https://webapi.legistar.com/Help  · Examples: https://webapi.legistar.com/Home/Examples
 import { Http } from './http.ts';
 import { isCeremonial, normalizeVote, shortTitle, toDate } from './normalize.ts';
-import type { BillListing, NormalizedBill, NormalizedMember, SourceAdapter } from './types.ts';
+import type { AgendaEntry, BillListing, NormalizedBill, NormalizedMember, SourceAdapter } from './types.ts';
 
 export interface LegistarConfig {
   /** Subdomain of <client>.legistar.com, e.g. 'seattle', 'sfgov'. */
@@ -57,6 +57,14 @@ interface Attachment {
   MatterAttachmentName: string;
   MatterAttachmentHyperlink: string;
   MatterAttachmentShowOnInternetPage?: boolean;
+}
+interface LegistarEvent {
+  EventId: number;
+  EventDate: string;
+  EventBodyName: string;
+}
+interface EventItem {
+  EventItemMatterId: number | null;
 }
 interface Body {
   BodyId: number;
@@ -147,6 +155,23 @@ export function legistarAdapter(cfg: LegistarConfig, http = new Http()): SourceA
       return out;
     },
 
+    // Upcoming full-body meetings in the next three weeks, and the matters on their agendas.
+    async agenda(at: Date): Promise<AgendaEntry[]> {
+      const end = new Date(at.getTime() + 21 * 86_400_000);
+      const events =
+        (await get<LegistarEvent[]>('/events', {
+          $filter: `EventBodyName eq ${odataString(cfg.bodyName)} and EventDate ge ${odataDate(new Date(at.toISOString().slice(0, 10)))} and EventDate le ${odataDate(end)}`,
+        })) ?? [];
+      const out: AgendaEntry[] = [];
+      for (const ev of events) {
+        const date = toDate(ev.EventDate)!;
+        const label = `On the ${new Date(`${date}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} ${cfg.bodyName} agenda`;
+        const items = (await get<EventItem[]>(`/events/${ev.EventId}/eventitems`)) ?? [];
+        for (const it of items) if (it.EventItemMatterId) out.push({ externalId: String(it.EventItemMatterId), date, label });
+      }
+      return out;
+    },
+
     async bill(externalId) {
       const m = await get<Matter>(`/matters/${externalId}`);
       if (!m) return null;
@@ -158,6 +183,10 @@ export function legistarAdapter(cfg: LegistarConfig, http = new Http()): SourceA
       ]);
 
       const final = pickFinalAction(histories, cfg.bodyName);
+      const firstReading = histories.some(
+        (h) => (h.MatterHistoryActionBodyName ?? '').toLowerCase().includes(cfg.bodyName.toLowerCase()) &&
+          /first reading/i.test(h.MatterHistoryActionName ?? '') && h.MatterHistoryPassedFlag === 1,
+      );
       const votes = final ? ((await get<Vote[]>(`/eventitems/${final.MatterHistoryId}/votes`)) ?? []) : [];
 
       const official = (m.MatterTitle ?? m.MatterName ?? m.MatterFile ?? '').trim();
@@ -196,6 +225,9 @@ export function legistarAdapter(cfg: LegistarConfig, http = new Http()): SourceA
           vote: normalizeVote(v.VoteValueName),
         })),
         dead: !final && !!status && DEAD_STATUS.test(status),
+        nextVote: !final && firstReading && !(status && DEAD_STATUS.test(status))
+          ? { date: null, label: 'Passed its first reading; final vote expected at an upcoming meeting' }
+          : null,
       } as NormalizedBill;
     },
   };
