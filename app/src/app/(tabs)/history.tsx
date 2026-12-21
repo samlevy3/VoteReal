@@ -1,8 +1,10 @@
 import { router } from 'expo-router';
+import { useState } from 'react';
 import { Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 
 import { OutcomePill } from '@/components/bill-card';
 import { CityPicker } from '@/components/city-picker';
+import { SubjectFilter, SubjectTags } from '@/components/subject-filter';
 import { ThemedText } from '@/components/themed-text';
 import { Card, Empty, ErrorNote, formatDate, Loading, Pill, Screen, SectionLabel } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
@@ -13,7 +15,9 @@ export default function HistoryScreen() {
   const { city } = useSession();
   const cityId = city?.id;
   const history = useLoad(() => (cityId ? fetchHistory(cityId) : Promise.resolve([])), cityId ?? '');
-  const items = history.data ?? [];
+  const [subject, setSubject] = useState<string | null>(null);
+  const all = history.data ?? [];
+  const items = subject ? all.filter((i) => (i.bills.subjects ?? []).includes(subject)) : all;
   const waiting = items.filter((i) => !i.bills.outcome);
   const decided = items.filter((i) => i.bills.outcome);
   const matches = decided.filter((i) => i.vote === (i.bills.outcome === 'passed')).length;
@@ -24,11 +28,14 @@ export default function HistoryScreen() {
         My votes
       </ThemedText>
       <CityPicker />
+      {all.length ? <SubjectFilter value={subject} onChange={setSubject} /> : null}
       {history.error ? <ErrorNote message={history.error} onRetry={history.reload} /> : null}
       {history.data === undefined ? (
         <Loading />
-      ) : items.length === 0 ? (
+      ) : all.length === 0 ? (
         <Empty title="No votes yet" body={`Vote on ${city?.name ?? 'your city'}'s bills and they'll show up here.`} />
+      ) : items.length === 0 ? (
+        <Empty title="No votes on this topic yet" />
       ) : (
         <>
           {decided.length ? (
@@ -66,9 +73,15 @@ function Row({ item }: { item: HistoryItem }) {
       onPress={() => router.push({ pathname: '/bill/[id]', params: { id: b.id } })}
       style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}>
       <Card>
+        <SubjectTags ids={b.subjects ?? []} />
         <ThemedText type="smallBold" numberOfLines={3}>
           {b.title}
         </ThemedText>
+        {b.ai_summary ? (
+          <ThemedText type="small" themeColor="textSecondary" numberOfLines={2}>
+            {b.ai_summary.one_liner}
+          </ThemedText>
+        ) : null}
         <View style={styles.meta}>
           <Pill label={`You: ${item.vote ? 'Yes' : 'No'}`} tone={item.vote ? 'yes' : 'no'} />
           <OutcomePill bill={b} />

@@ -4,6 +4,7 @@ import { Alert, RefreshControl, StyleSheet, View } from 'react-native';
 
 import { BillCard } from '@/components/bill-card';
 import { CityPicker } from '@/components/city-picker';
+import { SubjectFilter } from '@/components/subject-filter';
 import { agreement, TallyBar } from '@/components/roll-call';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Empty, ErrorNote, formatDate, Loading, Screen } from '@/components/ui';
@@ -18,7 +19,8 @@ type Reveal = { bill: Bill; vote: boolean; detail: BillDetail | null };
 export default function VoteScreen() {
   const { city, session } = useSession();
   const cityId = city?.id;
-  const feed = useLoad(() => (cityId ? fetchFeed(cityId) : Promise.resolve([])), cityId ?? '');
+  const [subject, setSubject] = useState<string | null>(null);
+  const feed = useLoad(() => (cityId ? fetchFeed(cityId, subject) : Promise.resolve([])), `${cityId ?? ''}|${subject ?? ''}`);
   const [skipped, setSkipped] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [reveal, setReveal] = useState<Reveal | null>(null);
@@ -62,6 +64,7 @@ export default function VoteScreen() {
         </ThemedText>
       </View>
       <CityPicker />
+      <SubjectFilter value={subject} onChange={(s) => { setSubject(s); setReveal(null); }} />
     </View>
   );
 
@@ -75,7 +78,10 @@ export default function VoteScreen() {
       ) : feed.data === undefined ? (
         <Loading />
       ) : !current ? (
-        <Empty title="You're all caught up" body="New bills show up here as they're introduced. Pull down to refresh.">
+        <Empty
+          title={subject ? 'Nothing left on this topic' : "You're all caught up"}
+          body={subject ? 'Try another topic, or show all topics.' : "New bills show up here as they're introduced. Pull down to refresh."}>
+          {subject ? <Button label="Show all topics" variant="secondary" onPress={() => setSubject(null)} /> : null}
           <Button label="See your votes" variant="secondary" onPress={() => router.navigate('/history')} />
         </Empty>
       ) : (

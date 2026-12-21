@@ -9,6 +9,20 @@ export interface Jurisdiction {
   sort_order: number;
 }
 
+export interface Subject {
+  id: string;
+  label: string;
+  sort_order: number;
+}
+
+export interface AiSummary {
+  one_liner: string;
+  bullets: string[];
+  who_it_affects: string;
+  yes_means: string;
+  no_means: string;
+}
+
 export interface Bill {
   id: string;
   jurisdiction_id: string;
@@ -23,6 +37,11 @@ export interface Bill {
   source_url: string;
   documents: { label: string; url: string }[];
   sponsors: string[];
+  subjects: string[];
+  official_summary: string | null;
+  official_summary_label: string | null;
+  official_summary_url: string | null;
+  ai_summary: AiSummary | null;
 }
 
 export interface Member {

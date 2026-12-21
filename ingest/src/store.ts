@@ -31,6 +31,8 @@ export interface Store {
   syncRoster(jurisdiction: string, members: NormalizedMember[]): Promise<void>;
   /** Make sure members exist (creating them from roll-call names); returns externalId -> id. */
   ensureMembers(jurisdiction: string, members: { externalId: string; name: string }[], markActive: boolean): Promise<Map<string, string>>;
+  /** Date of the newest decided bill that has a stored roll call. */
+  latestRollCallDate(jurisdiction: string): Promise<string | null>;
   /** Roster-less sources: mark exactly these members active (the latest roll call), others inactive. */
   setActiveMembers(jurisdiction: string, externalIds: string[]): Promise<void>;
   upsertBill(jurisdiction: string, bill: NormalizedBill, hash: string, extras?: BillExtras): Promise<string>;
@@ -135,6 +137,15 @@ export class SupabaseStore implements Store, EnrichStore {
       check(await this.db.from('members').update({ active: true }).in('id', existing.map((m) => m.id)), 'ensureMembers activate');
     }
     return out;
+  }
+
+  async latestRollCallDate(j: string) {
+    const rows = check(
+      await this.db.from('bills').select('decided_on, council_votes!inner(bill_id)').eq('jurisdiction_id', j)
+        .not('decided_on', 'is', null).order('decided_on', { ascending: false }).limit(1),
+      'latestRollCallDate',
+    );
+    return (rows[0]?.decided_on as string | undefined) ?? null;
   }
 
   async setActiveMembers(j: string, ids: string[]) {

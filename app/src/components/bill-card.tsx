@@ -4,7 +4,9 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { Spacing } from '@/constants/theme';
 import type { Bill } from '@/lib/types';
 
+import { BillSummary } from './bill-summary';
 import { ExternalLink } from './external-link';
+import { SubjectTags } from './subject-filter';
 import { ThemedText } from './themed-text';
 import { Card, formatDate, Pill } from './ui';
 
@@ -37,17 +39,22 @@ export function BillCard({ bill, revealOutcome = false }: { bill: Bill; revealOu
         </ThemedText>
       </View>
 
-      <ThemedText style={styles.title} accessibilityRole="header">
-        {bill.title}
-      </ThemedText>
+      <View style={{ gap: Spacing.one }}>
+        <SubjectTags ids={bill.subjects ?? []} />
+        <ThemedText style={styles.title} accessibilityRole="header">
+          {bill.title}
+        </ThemedText>
+      </View>
+
+      <BillSummary bill={bill} />
 
       {showToggle ? (
         <View style={{ gap: Spacing.one }}>
-          <ThemedText themeColor="textSecondary" numberOfLines={expanded ? undefined : 5} style={styles.official}>
+          <ThemedText themeColor="textSecondary" numberOfLines={expanded ? undefined : bill.ai_summary || bill.official_summary ? 2 : 5} style={styles.official}>
             {bill.official_title}
           </ThemedText>
           <Pressable onPress={() => setExpanded((e) => !e)} accessibilityRole="button" hitSlop={8}>
-            <ThemedText type="linkPrimary">{expanded ? 'Show less' : 'Read the official title'}</ThemedText>
+            <ThemedText type="linkPrimary">{expanded ? 'Show less' : 'Show the full official title'}</ThemedText>
           </Pressable>
         </View>
       ) : null}

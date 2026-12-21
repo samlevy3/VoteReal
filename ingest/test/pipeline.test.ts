@@ -107,6 +107,33 @@ describe('pipeline', () => {
   });
 });
 
+describe('incremental runs', () => {
+  it('does a full refresh when stored bills come from an older pipeline version', async () => {
+    const store = new MemoryStore();
+    store.lastRun = new Date('2026-12-20T00:00:00Z');
+    await store.upsertBill('dc', bill('B1'), 'p1|old');
+    const sinces: Date[] = [];
+    const a: SourceAdapter = { members: async () => null, listBills: async (s) => (sinces.push(s), []), bill: async () => null };
+    await runJurisdiction({ jurisdiction: 'dc', cityName: 'DC', adapter: a, store, now: NOW, notify: false, log: quiet, extract: null, backfillDays: 120 });
+    expect(sinces[0]!.toISOString().slice(0, 10)).toBe('2026-08-23');
+  });
+
+  it('does not reset the current members from an older roll call', async () => {
+    const store = new MemoryStore();
+    const v = (id: string) => ({ memberExternalId: id, memberName: id, vote: 'yes' as const });
+    await runJurisdiction({
+      jurisdiction: 'dc', cityName: 'DC', store, now: NOW, notify: false, log: quiet, extract: null,
+      adapter: adapter({ B2: bill('B2', { outcome: 'passed', decidedOn: '2026-12-16', votes: [v('new-member')] }) }, { B2: 'h' }, false),
+    });
+    await runJurisdiction({
+      jurisdiction: 'dc', cityName: 'DC', store, now: NOW, notify: false, log: quiet, extract: null,
+      adapter: adapter({ B1: bill('B1', { outcome: 'passed', decidedOn: '2026-06-01', votes: [v('old-member')] }) }, { B1: 'h' }, false),
+    });
+    expect(store.members.get('dc:new-member')?.active).toBe(true);
+    expect(store.members.get('dc:old-member')?.active).toBe(false);
+  });
+});
+
 describe('prepare (official summary, tags, text)', () => {
   it('uses the source summary, tags by rules, and keeps the first readable text', async () => {
     const { prepare } = await import('../src/pipeline.ts');

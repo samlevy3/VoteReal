@@ -2,10 +2,11 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { supabase } from './supabase';
-import type { Alignment, Bill, CouncilVoteRow, UserVote } from './types';
+import type { Alignment, Bill, CouncilVoteRow, Subject, UserVote } from './types';
 
 const BILL_COLUMNS =
-  'id, jurisdiction_id, file_number, title, official_title, bill_type, status, introduced_on, decided_on, outcome, source_url, documents, sponsors';
+  'id, jurisdiction_id, file_number, title, official_title, bill_type, status, introduced_on, decided_on, outcome, source_url, documents, sponsors, ' +
+  'subjects, official_summary, official_summary_label, official_summary_url, ai_summary';
 
 /** How far back decided bills stay in the voting feed. */
 const DECIDED_WINDOW_DAYS = 120;
@@ -18,13 +19,15 @@ function unwrap<T>({ data, error }: { data: unknown; error: { message: string } 
 /**
  * Bills the user hasn't voted on yet: upcoming first (newest introduced), then recently decided.
  */
-export async function fetchFeed(jurisdictionId: string): Promise<Bill[]> {
+export async function fetchFeed(jurisdictionId: string, subject: string | null = null): Promise<Bill[]> {
   const since = new Date(Date.now() - DECIDED_WINDOW_DAYS * 86_400_000).toISOString().slice(0, 10);
+  const base = () => {
+    const q = supabase.from('bills').select(BILL_COLUMNS).eq('jurisdiction_id', jurisdictionId).eq('withdrawn', false);
+    return subject ? q.contains('subjects', [subject]) : q;
+  };
   const [upcoming, decided, mine] = await Promise.all([
-    supabase.from('bills').select(BILL_COLUMNS).eq('jurisdiction_id', jurisdictionId).eq('withdrawn', false)
-      .is('outcome', null).order('introduced_on', { ascending: false, nullsFirst: false }).limit(100).then(unwrap<Bill[]>),
-    supabase.from('bills').select(BILL_COLUMNS).eq('jurisdiction_id', jurisdictionId)
-      .not('outcome', 'is', null).gte('decided_on', since).order('decided_on', { ascending: false }).limit(100).then(unwrap<Bill[]>),
+    base().is('outcome', null).order('introduced_on', { ascending: false, nullsFirst: false }).limit(100).then(unwrap<Bill[]>),
+    base().not('outcome', 'is', null).gte('decided_on', since).order('decided_on', { ascending: false }).limit(100).then(unwrap<Bill[]>),
     supabase.from('user_votes').select('bill_id').then(unwrap<{ bill_id: string }[]>),
   ]);
   const voted = new Set(mine.map((v) => v.bill_id));
@@ -61,6 +64,19 @@ export async function fetchHistory(jurisdictionId: string): Promise<HistoryItem[
     .order('created_at', { ascending: false })
     .limit(500)
     .then(unwrap<HistoryItem[]>);
+}
+
+let subjectsCache: Promise<Subject[]> | null = null;
+/** The fixed subject list (cached for the session). */
+export function fetchSubjects(): Promise<Subject[]> {
+  if (!subjectsCache) {
+    const p = (async () => unwrap<Subject[]>(await supabase.from('subjects').select('id, label, sort_order').order('sort_order')))();
+    subjectsCache = p;
+    p.catch(() => {
+      subjectsCache = null;
+    });
+  }
+  return subjectsCache;
 }
 
 export async function fetchAlignment(jurisdictionId: string): Promise<Alignment[]> {

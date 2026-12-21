@@ -57,6 +57,12 @@ export class MemoryStore implements Store {
     }
     return out;
   }
+  async latestRollCallDate(j: string) {
+    const dates = [...this.bills.entries()]
+      .filter(([k, b]) => k.startsWith(`${j}:`) && b.decidedOn && (this.votes.get(b.id)?.length ?? 0) > 0)
+      .map(([, b]) => b.decidedOn!);
+    return dates.sort().at(-1) ?? null;
+  }
   async setActiveMembers(j: string, ids: string[]) {
     for (const [k, m] of this.members) if (k.startsWith(`${j}:`)) m.active = ids.includes(k.slice(j.length + 1));
   }

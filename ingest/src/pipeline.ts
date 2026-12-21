@@ -43,9 +43,13 @@ export async function runJurisdiction(o: RunOptions): Promise<RunSummary> {
 
   try {
     const last = await o.store.lastSuccessfulRun(o.jurisdiction);
+    const stored = await o.store.storedBills(o.jurisdiction);
+    // After a pipeline change, look back over the whole backfill window so every bill is re-processed.
+    const outdated = [...stored.values()].some((b) => !b.hash?.startsWith(`${PIPELINE_VERSION}|`));
+    const backfillFrom = new Date(now.getTime() - (o.backfillDays ?? 120) * DAY);
     // Overlap by a day so nothing slips between runs.
-    const since = last ? new Date(last.getTime() - DAY) : new Date(now.getTime() - (o.backfillDays ?? 120) * DAY);
-    log(`fetching changes since ${since.toISOString().slice(0, 10)}`);
+    const since = last && !outdated ? new Date(last.getTime() - DAY) : backfillFrom;
+    log(`fetching changes since ${since.toISOString().slice(0, 10)}${outdated ? ' (pipeline updated: full refresh)' : ''}`);
 
     const roster = await o.adapter.members();
     if (roster) {
@@ -54,7 +58,6 @@ export async function runJurisdiction(o: RunOptions): Promise<RunSummary> {
     }
 
     const listings = await o.adapter.listBills(since);
-    const stored = await o.store.storedBills(o.jurisdiction);
     const versioned = listings.map((l) => ({ ...l, hash: `${PIPELINE_VERSION}|${l.hash}` }));
     const changed = versioned.filter((l) => stored.get(l.externalId)?.hash !== l.hash);
     summary.listed = listings.length;
@@ -95,7 +98,8 @@ export async function runJurisdiction(o: RunOptions): Promise<RunSummary> {
       }
     }
 
-    if (roster === null && latestRollCall) {
+    const newestKnown = roster === null ? await o.store.latestRollCallDate(o.jurisdiction) : null;
+    if (roster === null && latestRollCall && (!newestKnown || latestRollCall.date >= newestKnown)) {
       await o.store.setActiveMembers(o.jurisdiction, latestRollCall.ids);
       log(`current members (from ${latestRollCall.date} roll call): ${latestRollCall.ids.length}`);
     }
