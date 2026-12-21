@@ -3,6 +3,9 @@ name: Source check (read-only)
 # Fetches live bills and roll calls from each city's API and prints what it found.
 # Writes nothing to the database. Use it after changing an adapter.
 on:
+  push:
+    branches: [v2, main]
+    paths: ['ingest/src/**', '.github/workflows/source-check.yml']
   workflow_dispatch:
     inputs:
       cities:
