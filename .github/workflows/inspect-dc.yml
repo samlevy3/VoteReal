@@ -1,0 +1,31 @@
+name: Inspect DC bill (debug)
+
+on:
+  workflow_dispatch:
+    inputs:
+      bills:
+        description: 'DC bill numbers, space-separated (e.g. B26-0259)'
+        required: true
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: ingest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ingest/package-lock.json
+      - run: npm ci
+      - env:
+          DC_LIMS_API_KEY: ${{ secrets.DC_LIMS_API_KEY }}
+          BILLS: ${{ inputs.bills }}
+        run: |
+          args=()
+          for b in $BILLS; do [[ "$b" =~ ^[A-Z]+[0-9]+-[0-9]+$ ]] || { echo "bad id: $b"; exit 2; }; args+=("$b"); done
+          npm run inspect-dc -- "${args[@]}"
