@@ -22,8 +22,19 @@ export function useSubjects() {
   return subjects;
 }
 
-/** Horizontal, single-select subject chips. `null` means all subjects. */
-export function SubjectFilter({ value, onChange }: { value: string | null; onChange: (id: string | null) => void }) {
+/**
+ * Horizontal, single-select chips: "All topics", optional extra chips (e.g. "Split votes"),
+ * then every subject. `null` means no filter.
+ */
+export function SubjectFilter({
+  value,
+  onChange,
+  extra = [],
+}: {
+  value: string | null;
+  onChange: (id: string | null) => void;
+  extra?: { id: string; label: string }[];
+}) {
   const theme = useTheme();
   const subjects = useSubjects();
   if (!subjects.length) return null;
@@ -51,6 +62,7 @@ export function SubjectFilter({ value, onChange }: { value: string | null; onCha
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row} style={styles.scroll}>
       {chip(null, 'All topics')}
+      {extra.map((e) => chip(e.id, e.label))}
       {subjects.map((s) => chip(s.id, s.label))}
     </ScrollView>
   );

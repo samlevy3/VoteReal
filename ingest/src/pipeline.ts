@@ -8,7 +8,7 @@ import { tagByRules } from './subjects.ts';
 import type { NormalizedBill, SourceAdapter } from './types.ts';
 
 /** Bump to force every bill to be re-fetched and re-processed on the next run. */
-export const PIPELINE_VERSION = 'p2';
+export const PIPELINE_VERSION = 'p3';
 
 export interface RunOptions {
   jurisdiction: string;

@@ -36,7 +36,13 @@
         }
       ],
       "expo-sqlite",
-      "expo-notifications"
+      "expo-notifications",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "VoteReal uses your location once to find your council district. Your location is not stored or sent anywhere."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

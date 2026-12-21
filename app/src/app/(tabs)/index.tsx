@@ -5,22 +5,31 @@ import { Alert, RefreshControl, StyleSheet, View } from 'react-native';
 import { BillCard } from '@/components/bill-card';
 import { CityPicker } from '@/components/city-picker';
 import { SubjectFilter } from '@/components/subject-filter';
+import { CommunityResult } from '@/components/community';
+import { ContactReps } from '@/components/contact-reps';
 import { agreement, TallyBar } from '@/components/roll-call';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Empty, ErrorNote, formatDate, Loading, Screen } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
-import { castVote, fetchBill, fetchFeed, useLoad, type BillDetail } from '@/lib/data';
+import { castVote, fetchBill, fetchCommunity, fetchFeed, useLoad, type BillDetail } from '@/lib/data';
 import { registerForPush } from '@/lib/notifications';
 import { useSession } from '@/lib/session';
-import type { Bill } from '@/lib/types';
+import type { Bill, Community } from '@/lib/types';
 
-type Reveal = { bill: Bill; vote: boolean; detail: BillDetail | null };
+type Reveal = { bill: Bill; vote: boolean; detail: BillDetail | null; community?: Community };
+
+const SPLIT = '__contested';
 
 export default function VoteScreen() {
   const { city, session } = useSession();
   const cityId = city?.id;
-  const [subject, setSubject] = useState<string | null>(null);
-  const feed = useLoad(() => (cityId ? fetchFeed(cityId, subject) : Promise.resolve([])), `${cityId ?? ''}|${subject ?? ''}`);
+  const [filter, setFilter] = useState<string | null>(null);
+  const [includeRoutine, setIncludeRoutine] = useState(false);
+  const subject = filter === SPLIT ? null : filter;
+  const feed = useLoad(
+    () => (cityId ? fetchFeed(cityId, { subject, contestedOnly: filter === SPLIT, includeRoutine }) : Promise.resolve([])),
+    `${cityId ?? ''}|${filter ?? ''}|${includeRoutine}`,
+  );
   const [skipped, setSkipped] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [reveal, setReveal] = useState<Reveal | null>(null);
@@ -38,8 +47,11 @@ export default function VoteScreen() {
     setBusy(true);
     try {
       await castVote(current.id, value);
-      const detail = current.outcome ? await fetchBill(current.id) : null;
-      setReveal({ bill: current, vote: value, detail });
+      const [detail, community] = await Promise.all([
+        current.outcome ? fetchBill(current.id) : Promise.resolve(null),
+        fetchCommunity([current.id]).then((m) => m.get(current.id)).catch(() => undefined),
+      ]);
+      setReveal({ bill: current, vote: value, detail, community });
       feed.setData((d) => d?.filter((b) => b.id !== current.id));
       // First vote on an upcoming bill is the natural moment to offer notifications.
       if (!current.outcome && !askedPush.current && session) {
@@ -64,7 +76,14 @@ export default function VoteScreen() {
         </ThemedText>
       </View>
       <CityPicker />
-      <SubjectFilter value={subject} onChange={(s) => { setSubject(s); setReveal(null); }} />
+      <SubjectFilter
+        value={filter}
+        extra={[{ id: SPLIT, label: 'Split votes' }]}
+        onChange={(s) => {
+          setFilter(s);
+          setReveal(null);
+        }}
+      />
     </View>
   );
 
@@ -79,9 +98,12 @@ export default function VoteScreen() {
         <Loading />
       ) : !current ? (
         <Empty
-          title={subject ? 'Nothing left on this topic' : "You're all caught up"}
-          body={subject ? 'Try another topic, or show all topics.' : "New bills show up here as they're introduced. Pull down to refresh."}>
-          {subject ? <Button label="Show all topics" variant="secondary" onPress={() => setSubject(null)} /> : null}
+          title={filter ? 'Nothing left here' : "You're all caught up"}
+          body={filter ? 'Try another topic, or show everything.' : "New bills show up here as they're introduced. Pull down to refresh."}>
+          {filter ? <Button label="Show everything" variant="secondary" onPress={() => setFilter(null)} /> : null}
+          {!includeRoutine ? (
+            <Button label="Show routine items too" variant="ghost" onPress={() => setIncludeRoutine(true)} />
+          ) : null}
           <Button label="See your votes" variant="secondary" onPress={() => router.navigate('/history')} />
         </Empty>
       ) : (
@@ -96,6 +118,11 @@ export default function VoteScreen() {
             <Button label="Yes" variant="yes" style={{ flex: 1 }} onPress={() => vote(true)} disabled={busy} accessibilityLabel="Vote yes" />
           </View>
           <Button label="Skip for now" variant="ghost" onPress={() => setSkipped((s) => [...s.filter((x) => x !== current.id), current.id])} disabled={busy} />
+          <Button
+            label={includeRoutine ? 'Hide routine items (renamings, deadline extensions…)' : 'Show routine items too'}
+            variant="ghost"
+            onPress={() => setIncludeRoutine((r) => !r)}
+          />
         </>
       )}
     </Screen>
@@ -114,7 +141,10 @@ function RevealPanel({ reveal, bodyName, onNext }: { reveal: Reveal; bodyName: s
         </ThemedText>
         <ThemedText themeColor="textSecondary">
           The {bodyName} hasn&apos;t voted on “{bill.title}” yet. We&apos;ll let you know how it turns out.
+          {bill.next_vote_label ? ` ${bill.next_vote_label}.` : ''}
         </ThemedText>
+        <CommunityResult result={reveal.community} compact />
+        <ContactReps bill={bill} vote={vote} />
         <Button label="Next bill" onPress={onNext} />
       </Card>
     );
@@ -133,6 +163,7 @@ function RevealPanel({ reveal, bodyName, onNext }: { reveal: Reveal; bodyName: s
         {total ? ` ${agreed} of ${total} members voted like you.` : ''}
       </ThemedText>
       {detail ? <TallyBar rows={detail.councilVotes} /> : null}
+      <CommunityResult result={reveal.community} />
       <View style={styles.actions}>
         <Button
           label="See votes"

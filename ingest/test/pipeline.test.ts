@@ -161,7 +161,7 @@ describe('prepare (official summary, tags, text)', () => {
     const store = new MemoryStore();
     const a = adapter({ '1': bill('1') }, { '1': 'h' });
     await runJurisdiction({ jurisdiction: 'seattle', cityName: 'Seattle', adapter: a, store, now: NOW, notify: false, log: quiet, extract: null });
-    expect(store.bills.get('seattle:1')?.hash.startsWith('p2|')).toBe(true);
+    expect(store.bills.get('seattle:1')?.hash.startsWith('p3|')).toBe(true);
   });
 });
 

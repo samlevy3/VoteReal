@@ -2,36 +2,38 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { supabase } from './supabase';
-import type { Alignment, Bill, CouncilVoteRow, Subject, UserVote } from './types';
+import type { Alignment, Bill, Community, CouncilVoteRow, District, Member, Subject, UserVote } from './types';
 
 const BILL_COLUMNS =
   'id, jurisdiction_id, file_number, title, official_title, bill_type, status, introduced_on, decided_on, outcome, source_url, documents, sponsors, ' +
-  'subjects, official_summary, official_summary_label, official_summary_url, ai_summary';
-
-/** How far back decided bills stay in the voting feed. */
-const DECIDED_WINDOW_DAYS = 120;
+  'subjects, official_summary, official_summary_label, official_summary_url, ai_summary, ' +
+  'contested, yes_count, no_count, routine, next_vote_on, next_vote_label';
 
 function unwrap<T>({ data, error }: { data: unknown; error: { message: string } | null }): T {
   if (error) throw new Error(error.message);
   return data as T;
 }
 
+export interface FeedOptions {
+  subject?: string | null;
+  contestedOnly?: boolean;
+  includeRoutine?: boolean;
+}
+
 /**
- * Bills the user hasn't voted on yet: upcoming first (newest introduced), then recently decided.
+ * Bills the user hasn't voted on yet, ranked by the database: votes coming up, close votes,
+ * then everything else; routine items hidden unless asked for.
  */
-export async function fetchFeed(jurisdictionId: string, subject: string | null = null): Promise<Bill[]> {
-  const since = new Date(Date.now() - DECIDED_WINDOW_DAYS * 86_400_000).toISOString().slice(0, 10);
-  const base = () => {
-    const q = supabase.from('bills').select(BILL_COLUMNS).eq('jurisdiction_id', jurisdictionId).eq('withdrawn', false);
-    return subject ? q.contains('subjects', [subject]) : q;
-  };
-  const [upcoming, decided, mine] = await Promise.all([
-    base().is('outcome', null).order('introduced_on', { ascending: false, nullsFirst: false }).limit(100).then(unwrap<Bill[]>),
-    base().not('outcome', 'is', null).gte('decided_on', since).order('decided_on', { ascending: false }).limit(100).then(unwrap<Bill[]>),
-    supabase.from('user_votes').select('bill_id').then(unwrap<{ bill_id: string }[]>),
-  ]);
-  const voted = new Set(mine.map((v) => v.bill_id));
-  return [...upcoming, ...decided].filter((b) => !voted.has(b.id));
+export async function fetchFeed(jurisdictionId: string, o: FeedOptions = {}): Promise<Bill[]> {
+  return supabase
+    .rpc('bill_feed', {
+      p_jurisdiction: jurisdictionId,
+      p_subject: o.subject ?? null,
+      p_contested_only: !!o.contestedOnly,
+      p_include_routine: !!o.includeRoutine,
+    })
+    .select(BILL_COLUMNS)
+    .then(unwrap<Bill[]>);
 }
 
 export interface BillDetail {
@@ -81,13 +83,88 @@ export function fetchSubjects(): Promise<Subject[]> {
 
 export async function fetchAlignment(jurisdictionId: string): Promise<Alignment[]> {
   const rows = await supabase.rpc('my_alignment', { p_jurisdiction: jurisdictionId }).then(unwrap<Alignment[]>);
-  return rows.map((r) => ({ ...r, agreed: Number(r.agreed), compared: Number(r.compared) }));
+  return rows.map((r) => ({
+    ...r,
+    agreed: Number(r.agreed),
+    compared: Number(r.compared),
+    contested_agreed: Number(r.contested_agreed),
+    contested_compared: Number(r.contested_compared),
+  }));
 }
 
 /**
  * Update an existing vote (allowed only while the bill is undecided) or record a new one.
  * Not an upsert: users may only update the `vote` column, and an upsert rewrites every column.
  */
+const districtCache = new Map<string, Promise<District[]>>();
+export function fetchDistricts(jurisdictionId: string): Promise<District[]> {
+  if (!districtCache.has(jurisdictionId)) {
+    const p = (async () =>
+      unwrap<District[]>(await supabase.from('districts').select('id, name, geometry, rep_name').eq('jurisdiction_id', jurisdictionId).order('id')))();
+    districtCache.set(jurisdictionId, p);
+    p.catch(() => districtCache.delete(jurisdictionId));
+  }
+  return districtCache.get(jurisdictionId)!;
+}
+
+/** Current members with their seats and contact details. */
+export async function fetchMembers(jurisdictionId: string): Promise<Member[]> {
+  return supabase
+    .from('members')
+    .select('id, name, title, email, website, phone, active, district_id, seat')
+    .eq('jurisdiction_id', jurisdictionId)
+    .eq('active', true)
+    .order('name')
+    .then(unwrap<Member[]>);
+}
+
+/** The signed-in user's representatives: their district member plus at-large members. */
+export function myReps(members: Member[], districtId: string | null | undefined): Member[] {
+  const mine = districtId ? members.filter((m) => m.district_id === districtId) : [];
+  const atLarge = members.filter((m) => m.seat === 'at_large' || !m.seat);
+  return [...mine, ...atLarge];
+}
+
+/** Aggregate VoteReal votes (only returned for bills with at least 25 voters). */
+export async function fetchCommunity(billIds: string[]): Promise<Map<string, Community>> {
+  if (!billIds.length) return new Map();
+  const rows = await supabase.rpc('community_results', { p_bill_ids: billIds.slice(0, 200) })
+    .then(unwrap<{ bill_id: string; yes: number; no: number; total: number }[]>);
+  return new Map(rows.map((r) => [r.bill_id, { yes: Number(r.yes), no: Number(r.no), total: Number(r.total) }]));
+}
+
+export interface MemberDetail {
+  member: Member;
+  bySubject: { subject: string; agreed: number; compared: number; contested_agreed: number; contested_compared: number }[];
+  shared: { bill: Pick<Bill, 'id' | 'title' | 'file_number' | 'decided_on' | 'outcome' | 'contested'>; memberVote: string; myVote: boolean }[];
+}
+
+export async function fetchMemberDetail(memberId: string): Promise<MemberDetail> {
+  const [member, bySubject, mine] = await Promise.all([
+    supabase.from('members').select('id, name, title, email, website, phone, active, district_id, seat').eq('id', memberId).single().then(unwrap<Member>),
+    supabase.rpc('my_alignment_by_subject', { p_member: memberId }).then(unwrap<MemberDetail['bySubject']>),
+    supabase.from('user_votes').select('bill_id, vote').then(unwrap<{ bill_id: string; vote: boolean }[]>),
+  ]);
+  const myVotes = new Map(mine.map((v) => [v.bill_id, v.vote]));
+  const ids = [...myVotes.keys()];
+  const rows = ids.length
+    ? await supabase
+        .from('council_votes')
+        .select('vote, bills!inner(id, title, file_number, decided_on, outcome, contested)')
+        .eq('member_id', memberId)
+        .in('bill_id', ids.slice(0, 500))
+        .then(unwrap<{ vote: string; bills: MemberDetail['shared'][number]['bill'] }[]>)
+    : [];
+  const shared = rows
+    .map((r) => ({ bill: r.bills, memberVote: r.vote, myVote: myVotes.get(r.bills.id)! }))
+    .sort((a, b) => (b.bill.decided_on ?? '').localeCompare(a.bill.decided_on ?? ''));
+  return {
+    member,
+    bySubject: bySubject.map((r) => ({ ...r, agreed: +r.agreed, compared: +r.compared, contested_agreed: +r.contested_agreed, contested_compared: +r.contested_compared })),
+    shared,
+  };
+}
+
 export async function castVote(billId: string, vote: boolean) {
   const updated = await supabase.from('user_votes').update({ vote }).eq('bill_id', billId).select('bill_id');
   if (updated.error) throw new Error(updated.error.message);

@@ -17,7 +17,7 @@ interface SessionState {
   /** Attach an email to an anonymous account so votes survive reinstalling. */
   linkEmail(email: string): Promise<void>;
   verifyLinkedEmail(email: string, code: string): Promise<void>;
-  updateProfile(patch: Partial<Pick<Profile, 'jurisdiction_id' | 'notify_new' | 'notify_decided'>>): Promise<void>;
+  updateProfile(patch: Partial<Pick<Profile, 'jurisdiction_id' | 'notify_new' | 'notify_decided' | 'district_id'>>): Promise<void>;
   signOut(): Promise<void>;
 }
 
@@ -48,7 +48,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     supabase
       .from('jurisdictions')
-      .select('id, name, body_name, member_noun, source_url, sort_order')
+      .select('id, name, body_name, member_noun, source_url, contact_url, sort_order')
       .order('sort_order')
       .then(({ data }) => setJurisdictions(data ?? []));
   }, []);

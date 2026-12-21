@@ -4,18 +4,23 @@ import { Alert, RefreshControl, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BillCard } from '@/components/bill-card';
+import { CommunityResult } from '@/components/community';
+import { ContactReps } from '@/components/contact-reps';
 import { ExternalLink } from '@/components/external-link';
 import { agreement, RollCall } from '@/components/roll-call';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, ErrorNote, formatDate, Loading, Screen, SectionLabel } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
-import { castVote, fetchBill, useLoad, withdrawVote } from '@/lib/data';
+import { castVote, fetchBill, fetchCommunity, useLoad, withdrawVote } from '@/lib/data';
 import { useSession } from '@/lib/session';
 
 export default function BillScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { jurisdictions } = useSession();
-  const detail = useLoad(() => fetchBill(id), id);
+  const detail = useLoad(async () => {
+    const [d, community] = await Promise.all([fetchBill(id), fetchCommunity([id]).catch(() => new Map())]);
+    return { ...d, community: community.get(id) };
+  }, id);
   const [busy, setBusy] = useState(false);
 
   if (detail.error && !detail.data) {
@@ -27,7 +32,7 @@ export default function BillScreen() {
   }
   if (!detail.data) return <Loading />;
 
-  const { bill, councilVotes, myVote } = detail.data;
+  const { bill, councilVotes, myVote, community } = detail.data;
   const city = jurisdictions.find((j) => j.id === bill.jurisdiction_id);
   const body = city?.body_name ?? 'council';
   const decided = bill.outcome !== null;
@@ -87,10 +92,14 @@ export default function BillScreen() {
         </Card>
       )}
 
+      {myVote !== null ? <CommunityResult result={community} /> : null}
+      {myVote !== null && !decided ? <ContactReps bill={bill} vote={myVote.vote} /> : null}
+
       {canSeeResult ? (
         <>
           <SectionLabel>
-            {body} vote · {bill.outcome === 'passed' ? 'Passed' : 'Failed'} {formatDate(bill.decided_on)}
+            {body} vote · {bill.outcome === 'passed' ? 'Passed' : 'Failed'} {bill.yes_count}–{bill.no_count}
+            {bill.contested ? ' · split vote' : ''} · {formatDate(bill.decided_on)}
           </SectionLabel>
           <RollCall rows={councilVotes} myVote={myVote.vote} />
         </>

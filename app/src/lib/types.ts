@@ -6,7 +6,15 @@ export interface Jurisdiction {
   body_name: string;
   member_noun: string;
   source_url: string;
+  contact_url: string | null;
   sort_order: number;
+}
+
+export interface District {
+  id: string;
+  name: string;
+  geometry: { type: 'Polygon' | 'MultiPolygon'; coordinates: unknown };
+  rep_name: string | null;
 }
 
 export interface Subject {
@@ -38,6 +46,12 @@ export interface Bill {
   documents: { label: string; url: string }[];
   sponsors: string[];
   subjects: string[];
+  contested: boolean;
+  yes_count: number;
+  no_count: number;
+  routine: boolean;
+  next_vote_on: string | null;
+  next_vote_label: string | null;
   official_summary: string | null;
   official_summary_label: string | null;
   official_summary_url: string | null;
@@ -50,7 +64,10 @@ export interface Member {
   title: string | null;
   email: string | null;
   website: string | null;
+  phone?: string | null;
   active: boolean;
+  district_id?: string | null;
+  seat?: 'district' | 'at_large' | null;
 }
 
 export interface CouncilVoteRow {
@@ -70,6 +87,7 @@ export interface Profile {
   jurisdiction_id: string;
   notify_new: boolean;
   notify_decided: boolean;
+  district_id: string | null;
 }
 
 export interface Alignment {
@@ -77,6 +95,22 @@ export interface Alignment {
   name: string;
   title: string | null;
   active: boolean;
+  district_id: string | null;
+  seat: 'district' | 'at_large' | null;
   agreed: number;
   compared: number;
+  contested_agreed: number;
+  contested_compared: number;
+}
+
+export interface Community {
+  yes: number;
+  no: number;
+  total: number;
+}
+
+/** The match shown to people: contested votes once there are enough of them. */
+export function matchOf(a: Pick<Alignment, 'agreed' | 'compared' | 'contested_agreed' | 'contested_compared'>) {
+  if (a.contested_compared >= 3) return { agreed: a.contested_agreed, compared: a.contested_compared, contested: true };
+  return { agreed: a.agreed, compared: a.compared, contested: false };
 }

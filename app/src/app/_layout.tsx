@@ -48,6 +48,8 @@ function Root() {
       <Stack.Protected guard={!!session}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="bill/[id]" options={{ headerShown: true, title: '', headerBackTitle: 'Back', headerShadowVisible: false }} />
+        <Stack.Screen name="member/[id]" options={{ headerShown: true, title: '', headerBackTitle: 'Back', headerShadowVisible: false }} />
+        <Stack.Screen name="district" options={{ headerShown: true, headerBackTitle: 'Back', headerShadowVisible: false, presentation: 'modal' }} />
       </Stack.Protected>
       <Stack.Protected guard={!session}>
         <Stack.Screen name="sign-in" />

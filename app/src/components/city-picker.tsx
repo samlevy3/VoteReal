@@ -11,7 +11,7 @@ export function CityPicker() {
     <Chips
       options={jurisdictions.map((j) => ({ value: j.id, label: j.name }))}
       value={city?.id}
-      onChange={(id) => updateProfile({ jurisdiction_id: id }).catch((e) => Alert.alert('Could not switch city', e.message))}
+      onChange={(id) => updateProfile({ jurisdiction_id: id, district_id: null }).catch((e) => Alert.alert('Could not switch city', e.message))}
     />
   );
 }

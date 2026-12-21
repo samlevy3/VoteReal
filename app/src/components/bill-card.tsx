@@ -15,6 +15,11 @@ export function StatusPill({ bill }: { bill: Bill }) {
   return <Pill label="Decided" />;
 }
 
+export function NextVote({ bill }: { bill: Bill }) {
+  if (bill.outcome || !bill.next_vote_label) return null;
+  return <Pill label={bill.next_vote_on ? 'Vote coming up' : 'Final vote next'} tone="accent" />;
+}
+
 export function OutcomePill({ bill }: { bill: Bill }) {
   if (!bill.outcome) return null;
   return <Pill label={bill.outcome === 'passed' ? 'Passed' : 'Failed'} tone={bill.outcome === 'passed' ? 'yes' : 'no'} />;
@@ -33,7 +38,9 @@ export function BillCard({ bill, revealOutcome = false }: { bill: Bill; revealOu
     <Card style={{ gap: Spacing.three }}>
       <View style={styles.row}>
         <StatusPill bill={bill} />
+        <NextVote bill={bill} />
         {revealOutcome ? <OutcomePill bill={bill} /> : null}
+        {revealOutcome && bill.contested ? <Pill label={`Split ${bill.yes_count}–${bill.no_count}`} /> : null}
         <ThemedText type="small" themeColor="textSecondary" style={{ marginLeft: 'auto' }}>
           {bill.bill_type} · {bill.file_number}
         </ThemedText>
@@ -64,6 +71,11 @@ export function BillCard({ bill, revealOutcome = false }: { bill: Bill; revealOu
           <ThemedText type="small" themeColor="textSecondary">
             Sponsored by {bill.sponsors.slice(0, 4).join(', ')}
             {bill.sponsors.length > 4 ? ` +${bill.sponsors.length - 4}` : ''}
+          </ThemedText>
+        ) : null}
+        {!bill.outcome && bill.next_vote_label ? (
+          <ThemedText type="small" style={{ fontWeight: 700 }} themeColor="text">
+            {bill.next_vote_label}
           </ThemedText>
         ) : null}
         {dateLine ? (
