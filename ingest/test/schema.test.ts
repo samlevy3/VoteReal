@@ -19,14 +19,7 @@ const SUPABASE_STUB = `
   grant execute on function auth.uid() to anon, authenticated;
 `;
 
-// Supabase grants these by default on public; replicate after migrations run.
-const DEFAULT_GRANTS = `
-  grant usage on schema public to anon, authenticated, service_role;
-  grant select on all tables in schema public to anon, authenticated;
-  grant insert, delete on public.user_votes, public.push_tokens to authenticated;
-  grant update on public.push_tokens to authenticated;
-  grant all on all tables in schema public to service_role;
-`;
+// No default grants: the migrations must grant everything the API roles need.
 
 const U1 = '11111111-1111-1111-1111-111111111111';
 const U2 = '22222222-2222-2222-2222-222222222222';
@@ -49,7 +42,6 @@ beforeAll(async () => {
   for (const f of readdirSync(MIGRATIONS).sort()) {
     await db.exec(readFileSync(join(MIGRATIONS, f), 'utf8'));
   }
-  await db.exec(DEFAULT_GRANTS);
   // Civic data, as the ingest job would write it.
   await db.exec(`
     insert into auth.users values ('${U1}'), ('${U2}');
@@ -82,7 +74,8 @@ describe('schema', () => {
   it('lets anyone read civic data but not write it', async () => {
     expect((await as(null, 'select count(*)::int n from bills')).rows[0]).toEqual({ n: 3 });
     await expect(as(U1, `update bills set title = 'hacked'`)).rejects.toThrow();
-    expect((await as(null, `select count(*)::int n from user_votes`)).rows[0]).toEqual({ n: 0 });
+    await expect(as(null, `select count(*) from user_votes`)).rejects.toThrow(/permission denied/);
+    await expect(as(null, `select count(*) from ingest_runs`)).rejects.toThrow(/permission denied/);
   });
 
   it('stamps before_decision and keeps votes private', async () => {
