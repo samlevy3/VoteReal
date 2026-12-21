@@ -104,7 +104,7 @@ export function dcLimsAdapter(opts: { apiKey: string; now?: () => Date }, http =
         title,
         officialTitle: title,
         billType: 'Bill',
-        status: lastAction?.actionDescription ?? null,
+        status: lastAction ? cleanStatus(lastAction.actionDescription) : null,
         introducedOn: introduced ? toDate(introduced.actionDate) : null,
         decidedOn: final ? toDate(final.actionDate) : null,
         outcome: final ? (PASSED.test(final.voteDetails!.voteResult!) ? 'passed' : 'failed') : null,
@@ -122,6 +122,11 @@ export function dcLimsAdapter(opts: { apiKey: string; now?: () => Date }, http =
       } satisfies NormalizedBill;
     },
   };
+}
+
+/** "Public Hearing on B26-0090 View Public Hearing Record" -> "Public Hearing on B26-0090"; "Final Reading, CC " -> "Final Reading" */
+export function cleanStatus(s: string): string {
+  return s.replace(/\s+View\b.*$/i, '').replace(/,\s*CC\s*$/i, '').trim();
 }
 
 function latest(h: LimsHistory[]): LimsHistory | undefined {

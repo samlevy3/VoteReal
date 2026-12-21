@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { councilPeriod, dcLimsAdapter } from '../src/dclims.ts';
+import { cleanStatus, councilPeriod, dcLimsAdapter } from '../src/dclims.ts';
 import { Http } from '../src/http.ts';
 import { fakeFetch } from './helpers.ts';
 
@@ -50,6 +50,12 @@ const details = {
 };
 
 describe('dc lims adapter', () => {
+  it('cleans status text copied from the LIMS page', () => {
+    expect(cleanStatus('Public Hearing on B26-0090 View Public Hearing Record')).toBe('Public Hearing on B26-0090');
+    expect(cleanStatus('Final Reading, CC ')).toBe('Final Reading');
+    expect(cleanStatus('Returned from Mayor')).toBe('Returned from Mayor');
+  });
+
   it('computes council periods', () => {
     expect(councilPeriod(new Date('2026-12-21'))).toBe(26);
     expect(councilPeriod(new Date('2027-01-02'))).toBe(27);
