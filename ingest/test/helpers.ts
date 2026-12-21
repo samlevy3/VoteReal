@@ -1,0 +1,82 @@
+import type { Fetch } from '../src/http.ts';
+import type { PendingNotice, Store, StoredBill } from '../src/store.ts';
+import type { CouncilVote, NormalizedBill, NormalizedMember } from '../src/types.ts';
+
+/** fetch stub: routes are [predicate-substring, body]; first substring match wins. */
+export function fakeFetch(routes: [string | RegExp, unknown][], calls: string[] = []): Fetch {
+  return (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = decodeURIComponent(String(input).replace(/\+/g, ' '));
+    calls.push(`${init?.method ?? 'GET'} ${url}`);
+    const hit = routes.find(([k]) => (typeof k === 'string' ? url.includes(k) : k.test(url)));
+    if (!hit) return new Response('not found', { status: 404 });
+    return new Response(JSON.stringify(hit[1]), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  }) as Fetch;
+}
+
+interface MemBill extends NormalizedBill {
+  id: string;
+  hash: string;
+  notifiedNew: boolean;
+  notifiedDecided: boolean;
+}
+
+export class MemoryStore implements Store {
+  runs: { j: string; ok: boolean; error?: string }[] = [];
+  members = new Map<string, { id: string; name: string; active: boolean; title?: string | null }>(); // key j:ext
+  bills = new Map<string, MemBill>(); // key j:ext
+  votes = new Map<string, { memberId: string; vote: CouncilVote }[]>();
+  userVotes: { userId: string; billId: string; beforeDecision: boolean }[] = [];
+  tokens: { token: string; userId: string; jurisdiction: string }[] = [];
+  deleted: string[] = [];
+  private seq = 0;
+  lastRun: Date | null = null;
+
+  async lastSuccessfulRun() { return this.lastRun; }
+  async recordRun(j: string, _s: Date, r: { ok: boolean; error?: string }) { this.runs.push({ j, ok: r.ok, error: r.error }); }
+  async storedBills(j: string) {
+    const out = new Map<string, StoredBill>();
+    for (const [k, b] of this.bills) if (k.startsWith(`${j}:`)) out.set(b.externalId, { id: b.id, hash: b.hash, outcome: b.outcome });
+    return out;
+  }
+  async syncRoster(j: string, ms: NormalizedMember[]) {
+    for (const [k, m] of this.members) if (k.startsWith(`${j}:`)) m.active = false;
+    for (const m of ms) {
+      const k = `${j}:${m.externalId}`;
+      this.members.set(k, { id: this.members.get(k)?.id ?? `m${++this.seq}`, name: m.name, title: m.title, active: true });
+    }
+  }
+  async ensureMembers(j: string, ms: { externalId: string; name: string }[], markActive: boolean) {
+    const out = new Map<string, string>();
+    for (const m of ms) {
+      const k = `${j}:${m.externalId}`;
+      let row = this.members.get(k);
+      if (!row) this.members.set(k, (row = { id: `m${++this.seq}`, name: m.name, active: markActive }));
+      if (markActive) row.active = true;
+      out.set(m.externalId, row.id);
+    }
+    return out;
+  }
+  async upsertBill(j: string, b: NormalizedBill, hash: string) {
+    const k = `${j}:${b.externalId}`;
+    const prev = this.bills.get(k);
+    const id = prev?.id ?? `b${++this.seq}`;
+    this.bills.set(k, { ...b, id, hash, notifiedNew: prev?.notifiedNew ?? false, notifiedDecided: prev?.notifiedDecided ?? false });
+    return id;
+  }
+  async replaceVotes(billId: string, v: { memberId: string; vote: CouncilVote }[]) { this.votes.set(billId, v); }
+  async pendingNotices(j: string, kind: 'new' | 'decided'): Promise<PendingNotice[]> {
+    return [...this.bills.entries()]
+      .filter(([k, b]) => k.startsWith(`${j}:`) && (kind === 'new' ? !b.notifiedNew : !b.notifiedDecided && b.outcome))
+      .map(([, b]) => ({ billId: b.id, title: b.title, introducedOn: b.introducedOn, decidedOn: b.decidedOn, outcome: b.outcome }));
+  }
+  async markNotified(ids: string[], kind: 'new' | 'decided') {
+    for (const b of this.bills.values()) if (ids.includes(b.id)) kind === 'new' ? (b.notifiedNew = true) : (b.notifiedDecided = true);
+  }
+  async tokensForNewBills(j: string) { return this.tokens.filter((t) => t.jurisdiction === j); }
+  async tokensForDecided(ids: string[]) {
+    return this.userVotes
+      .filter((v) => ids.includes(v.billId) && v.beforeDecision)
+      .flatMap((v) => this.tokens.filter((t) => t.userId === v.userId).map((t) => ({ token: t.token, userId: t.userId, billId: v.billId })));
+  }
+  async deleteTokens(t: string[]) { this.deleted.push(...t); }
+}

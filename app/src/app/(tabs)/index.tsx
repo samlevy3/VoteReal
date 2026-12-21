@@ -1,0 +1,145 @@
+import { router } from 'expo-router';
+import { useMemo, useRef, useState } from 'react';
+import { Alert, RefreshControl, StyleSheet, View } from 'react-native';
+
+import { BillCard } from '@/components/bill-card';
+import { CityPicker } from '@/components/city-picker';
+import { agreement, TallyBar } from '@/components/roll-call';
+import { ThemedText } from '@/components/themed-text';
+import { Button, Card, Empty, ErrorNote, formatDate, Loading, Screen } from '@/components/ui';
+import { Spacing } from '@/constants/theme';
+import { castVote, fetchBill, fetchFeed, useLoad, type BillDetail } from '@/lib/data';
+import { registerForPush } from '@/lib/notifications';
+import { useSession } from '@/lib/session';
+import type { Bill } from '@/lib/types';
+
+type Reveal = { bill: Bill; vote: boolean; detail: BillDetail | null };
+
+export default function VoteScreen() {
+  const { city, session } = useSession();
+  const cityId = city?.id;
+  const feed = useLoad(() => (cityId ? fetchFeed(cityId) : Promise.resolve([])), cityId ?? '');
+  const [skipped, setSkipped] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [reveal, setReveal] = useState<Reveal | null>(null);
+  const askedPush = useRef(false);
+
+  // Skipped bills go to the back of the deck.
+  const deck = useMemo(() => {
+    const list = feed.data ?? [];
+    return [...list.filter((b) => !skipped.includes(b.id)), ...list.filter((b) => skipped.includes(b.id))];
+  }, [feed.data, skipped]);
+  const current = deck[0];
+
+  async function vote(value: boolean) {
+    if (!current) return;
+    setBusy(true);
+    try {
+      await castVote(current.id, value);
+      const detail = current.outcome ? await fetchBill(current.id) : null;
+      setReveal({ bill: current, vote: value, detail });
+      feed.setData((d) => d?.filter((b) => b.id !== current.id));
+      // First vote on an upcoming bill is the natural moment to offer notifications.
+      if (!current.outcome && !askedPush.current && session) {
+        askedPush.current = true;
+        registerForPush(session.user.id).catch(() => {});
+      }
+    } catch (e) {
+      Alert.alert('Vote not saved', (e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const header = (
+    <View style={{ gap: Spacing.three }}>
+      <View>
+        <ThemedText type="subtitle" accessibilityRole="header">
+          {city ? city.name : 'VoteReal'}
+        </ThemedText>
+        <ThemedText themeColor="textSecondary">
+          {city ? `How would you vote? Compare yourself with the ${city.body_name}.` : 'Loading…'}
+        </ThemedText>
+      </View>
+      <CityPicker />
+    </View>
+  );
+
+  return (
+    <Screen refreshControl={<RefreshControl refreshing={feed.refreshing} onRefresh={feed.reload} />}>
+      {header}
+      {feed.error ? <ErrorNote message={feed.error} onRetry={feed.reload} /> : null}
+
+      {reveal ? (
+        <RevealPanel reveal={reveal} bodyName={city?.body_name ?? 'council'} onNext={() => setReveal(null)} />
+      ) : feed.data === undefined ? (
+        <Loading />
+      ) : !current ? (
+        <Empty title="You're all caught up" body="New bills show up here as they're introduced. Pull down to refresh.">
+          <Button label="See your votes" variant="secondary" onPress={() => router.navigate('/history')} />
+        </Empty>
+      ) : (
+        <>
+          <ThemedText type="small" themeColor="textSecondary">
+            {deck.length} {deck.length === 1 ? 'bill' : 'bills'} to vote on
+            {current.outcome ? ' · already decided, the result is hidden until you vote' : ''}
+          </ThemedText>
+          <BillCard bill={current} />
+          <View style={styles.actions}>
+            <Button label="No" variant="no" style={{ flex: 1 }} onPress={() => vote(false)} disabled={busy} accessibilityLabel="Vote no" />
+            <Button label="Yes" variant="yes" style={{ flex: 1 }} onPress={() => vote(true)} disabled={busy} accessibilityLabel="Vote yes" />
+          </View>
+          <Button label="Skip for now" variant="ghost" onPress={() => setSkipped((s) => [...s.filter((x) => x !== current.id), current.id])} disabled={busy} />
+        </>
+      )}
+    </Screen>
+  );
+}
+
+function RevealPanel({ reveal, bodyName, onNext }: { reveal: Reveal; bodyName: string; onNext: () => void }) {
+  const { bill, vote, detail } = reveal;
+  const you = vote ? 'Yes' : 'No';
+
+  if (!bill.outcome) {
+    return (
+      <Card style={{ gap: Spacing.three }}>
+        <ThemedText type="smallBold" style={{ fontSize: 18 }}>
+          You voted {you}
+        </ThemedText>
+        <ThemedText themeColor="textSecondary">
+          The {bodyName} hasn&apos;t voted on “{bill.title}” yet. We&apos;ll let you know how it turns out.
+        </ThemedText>
+        <Button label="Next bill" onPress={onNext} />
+      </Card>
+    );
+  }
+
+  const sameAsOutcome = vote === (bill.outcome === 'passed');
+  const { agreed, total } = detail ? agreement(detail.councilVotes, vote) : { agreed: 0, total: 0 };
+  return (
+    <Card style={{ gap: Spacing.three }}>
+      <ThemedText type="smallBold" style={{ fontSize: 18 }}>
+        You voted {you}. The {bodyName} {bill.outcome === 'passed' ? 'passed' : 'rejected'} it.
+      </ThemedText>
+      <ThemedText themeColor="textSecondary">
+        {sameAsOutcome ? 'You were on the winning side' : 'You were on the losing side'}
+        {bill.decided_on ? ` (decided ${formatDate(bill.decided_on)})` : ''}.
+        {total ? ` ${agreed} of ${total} members voted like you.` : ''}
+      </ThemedText>
+      {detail ? <TallyBar rows={detail.councilVotes} /> : null}
+      <View style={styles.actions}>
+        <Button
+          label="See votes"
+          variant="secondary"
+          style={{ flex: 1 }}
+          onPress={() => router.push({ pathname: '/bill/[id]', params: { id: bill.id } })}
+        />
+        <Button label="Next bill" style={{ flex: 1 }} onPress={onNext} />
+      </View>
+    </Card>
+  );
+}
+
+const styles = StyleSheet.create({
+  actions: { flexDirection: 'row', gap: Spacing.three },
+});

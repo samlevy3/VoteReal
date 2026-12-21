@@ -1,0 +1,197 @@
+// Granicus Legistar Web API adapter (Seattle, San Francisco, and most US cities).
+// Docs: https://webapi.legistar.com/Help  · Examples: https://webapi.legistar.com/Home/Examples
+import { Http } from './http.ts';
+import { isCeremonial, normalizeVote, shortTitle, toDate } from './normalize.ts';
+import type { BillListing, NormalizedBill, NormalizedMember, SourceAdapter } from './types.ts';
+
+export interface LegistarConfig {
+  /** Subdomain of <client>.legistar.com, e.g. 'seattle', 'sfgov'. */
+  client: string;
+  /** Name of the full legislative body as Legistar spells it. */
+  bodyName: string;
+  /** MatterTypeName values to include. */
+  matterTypes: string[];
+  /** Friendlier labels for matter types. */
+  typeLabels?: Record<string, string>;
+  /** Optional API token (some Legistar clients require one; Seattle and SF don't). */
+  token?: string;
+}
+
+// Subset of Legistar fields we use.
+interface Matter {
+  MatterId: number;
+  MatterGuid: string;
+  MatterFile: string | null;
+  MatterName: string | null;
+  MatterTitle: string | null;
+  MatterTypeName: string;
+  MatterStatusName: string | null;
+  MatterIntroDate: string | null;
+  MatterLastModifiedUtc: string;
+}
+interface MatterHistory {
+  MatterHistoryId: number;
+  MatterHistoryActionDate: string | null;
+  MatterHistoryActionName: string | null;
+  MatterHistoryActionBodyName: string | null;
+  MatterHistoryPassedFlag: number | null;
+  MatterHistoryRollCallFlag: number | null;
+}
+interface Vote {
+  VotePersonId: number;
+  VotePersonName: string;
+  VoteValueName: string | null;
+}
+interface Sponsor {
+  MatterSponsorName: string;
+  MatterSponsorSequence: number | null;
+}
+interface Attachment {
+  MatterAttachmentName: string;
+  MatterAttachmentHyperlink: string;
+  MatterAttachmentShowOnInternetPage?: boolean;
+}
+interface Body {
+  BodyId: number;
+  BodyName: string;
+}
+interface OfficeRecord {
+  OfficeRecordPersonId: number;
+  OfficeRecordFullName: string;
+  OfficeRecordTitle: string | null;
+  OfficeRecordEmail: string | null;
+  OfficeRecordStartDate: string | null;
+  OfficeRecordEndDate: string | null;
+}
+interface Person {
+  PersonId: number;
+  PersonFullName: string;
+  PersonEmail: string | null;
+  PersonWWW: string | null;
+}
+
+const FINAL_ACTION = /pass|adopt|approv|fail|defeat|reject|denied/i;
+const NOT_FINAL = /first reading|amend|continu|refer|reconsider|table|substitut|veto/i;
+const DEAD_STATUS = /withdrawn|filed|tabled|killed|died|vetoed|expired/i;
+const PAGE = 1000;
+
+export function legistarAdapter(cfg: LegistarConfig, http = new Http()): SourceAdapter {
+  const api = `https://webapi.legistar.com/v1/${cfg.client}`;
+  const web = `https://${cfg.client}.legistar.com`;
+
+  const get = <T>(path: string, params: Record<string, string> = {}) => {
+    const qs = new URLSearchParams(params);
+    if (cfg.token) qs.set('token', cfg.token);
+    const q = qs.toString();
+    return http.json<T>(`${api}${path}${q ? `?${q}` : ''}`);
+  };
+
+  const odataString = (s: string) => `'${s.replace(/'/g, "''")}'`;
+  const odataDate = (d: Date) => `datetime'${d.toISOString().slice(0, 19)}'`;
+
+  return {
+    async members() {
+      const bodies = (await get<Body[]>('/bodies', { $filter: `BodyName eq ${odataString(cfg.bodyName)}` })) ?? [];
+      const body = bodies[0];
+      if (!body) throw new Error(`Legistar ${cfg.client}: body "${cfg.bodyName}" not found`);
+      const now = new Date();
+      const records =
+        (await get<OfficeRecord[]>('/officerecords', {
+          $filter: `OfficeRecordBodyId eq ${body.BodyId} and OfficeRecordStartDate le ${odataDate(now)} and OfficeRecordEndDate ge ${odataDate(now)}`,
+        })) ?? [];
+
+      const byPerson = new Map<number, OfficeRecord>();
+      for (const r of records) byPerson.set(r.OfficeRecordPersonId, r);
+
+      const out: NormalizedMember[] = [];
+      for (const r of byPerson.values()) {
+        const p = await get<Person>(`/persons/${r.OfficeRecordPersonId}`);
+        out.push({
+          externalId: String(r.OfficeRecordPersonId),
+          name: p?.PersonFullName ?? r.OfficeRecordFullName,
+          title: r.OfficeRecordTitle,
+          email: r.OfficeRecordEmail ?? p?.PersonEmail ?? null,
+          website: p?.PersonWWW ?? null,
+          active: true,
+        });
+      }
+      return out;
+    },
+
+    async listBills(since) {
+      const types = cfg.matterTypes.map((t) => `MatterTypeName eq ${odataString(t)}`).join(' or ');
+      const filter = `MatterLastModifiedUtc ge ${odataDate(since)} and (${types})`;
+      const out: BillListing[] = [];
+      for (let skip = 0; ; skip += PAGE) {
+        const page =
+          (await get<Matter[]>('/matters', {
+            $filter: filter,
+            $orderby: 'MatterLastModifiedUtc desc',
+            $top: String(PAGE),
+            $skip: String(skip),
+          })) ?? [];
+        for (const m of page) {
+          if (isCeremonial(`${m.MatterName ?? ''} ${m.MatterTitle ?? ''}`)) continue;
+          out.push({ externalId: String(m.MatterId), hash: `${m.MatterLastModifiedUtc}|${m.MatterStatusName ?? ''}` });
+        }
+        if (page.length < PAGE) break;
+      }
+      return out;
+    },
+
+    async bill(externalId) {
+      const m = await get<Matter>(`/matters/${externalId}`);
+      if (!m) return null;
+
+      const [histories, sponsors, attachments] = await Promise.all([
+        get<MatterHistory[]>(`/matters/${externalId}/histories`).then((x) => x ?? []),
+        get<Sponsor[]>(`/matters/${externalId}/sponsors`).then((x) => x ?? []),
+        get<Attachment[]>(`/matters/${externalId}/attachments`).then((x) => x ?? []),
+      ]);
+
+      const final = pickFinalAction(histories, cfg.bodyName);
+      const votes = final ? ((await get<Vote[]>(`/eventitems/${final.MatterHistoryId}/votes`)) ?? []) : [];
+
+      const official = (m.MatterTitle ?? m.MatterName ?? m.MatterFile ?? '').trim();
+      const status = m.MatterStatusName;
+      return {
+        externalId: String(m.MatterId),
+        fileNumber: m.MatterFile ?? String(m.MatterId),
+        title: shortTitle(m.MatterName, official),
+        officialTitle: official,
+        billType: cfg.typeLabels?.[m.MatterTypeName] ?? m.MatterTypeName,
+        status,
+        introducedOn: toDate(m.MatterIntroDate),
+        decidedOn: final ? toDate(final.MatterHistoryActionDate) : null,
+        outcome: final ? (final.MatterHistoryPassedFlag === 1 ? 'passed' : 'failed') : null,
+        sourceUrl: `${web}/LegislationDetail.aspx?ID=${m.MatterId}&GUID=${m.MatterGuid}`,
+        documents: attachments
+          .filter((a) => a.MatterAttachmentHyperlink && a.MatterAttachmentShowOnInternetPage !== false)
+          .map((a) => ({ label: a.MatterAttachmentName, url: a.MatterAttachmentHyperlink })),
+        sponsors: [...sponsors]
+          .sort((a, b) => (a.MatterSponsorSequence ?? 0) - (b.MatterSponsorSequence ?? 0))
+          .map((s) => s.MatterSponsorName),
+        votes: votes.map((v) => ({
+          memberExternalId: String(v.VotePersonId),
+          memberName: v.VotePersonName,
+          vote: normalizeVote(v.VoteValueName),
+        })),
+        dead: !final && !!status && DEAD_STATUS.test(status),
+      } as NormalizedBill;
+    },
+  };
+}
+
+/** Latest full-body action that decided the matter (not a first reading or amendment). */
+export function pickFinalAction(histories: MatterHistory[], bodyName: string): MatterHistory | null {
+  const body = bodyName.toLowerCase();
+  const candidates = histories.filter(
+    (h) =>
+      h.MatterHistoryPassedFlag !== null &&
+      (h.MatterHistoryActionBodyName ?? '').toLowerCase().includes(body) &&
+      FINAL_ACTION.test(h.MatterHistoryActionName ?? '') &&
+      !NOT_FINAL.test(h.MatterHistoryActionName ?? ''),
+  );
+  candidates.sort((a, b) => (a.MatterHistoryActionDate ?? '').localeCompare(b.MatterHistoryActionDate ?? ''));
+  return candidates.at(-1) ?? null;
+}

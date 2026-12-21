@@ -1,0 +1,123 @@
+import { useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
+import { Alert, RefreshControl, StyleSheet, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { BillCard } from '@/components/bill-card';
+import { ExternalLink } from '@/components/external-link';
+import { agreement, RollCall } from '@/components/roll-call';
+import { ThemedText } from '@/components/themed-text';
+import { Button, Card, ErrorNote, formatDate, Loading, Screen, SectionLabel } from '@/components/ui';
+import { Spacing } from '@/constants/theme';
+import { castVote, fetchBill, useLoad, withdrawVote } from '@/lib/data';
+import { useSession } from '@/lib/session';
+
+export default function BillScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const { jurisdictions } = useSession();
+  const detail = useLoad(() => fetchBill(id), id);
+  const [busy, setBusy] = useState(false);
+
+  if (detail.error && !detail.data) {
+    return (
+      <SafeAreaView style={{ flex: 1, padding: Spacing.three }}>
+        <ErrorNote message={detail.error} onRetry={detail.reload} />
+      </SafeAreaView>
+    );
+  }
+  if (!detail.data) return <Loading />;
+
+  const { bill, councilVotes, myVote } = detail.data;
+  const city = jurisdictions.find((j) => j.id === bill.jurisdiction_id);
+  const body = city?.body_name ?? 'council';
+  const decided = bill.outcome !== null;
+  const canSeeResult = decided && myVote !== null;
+
+  async function act(fn: () => Promise<void>) {
+    setBusy(true);
+    try {
+      await fn();
+      await detail.reload();
+    } catch (e) {
+      Alert.alert('Not saved', (e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const voteButtons = (
+    <View style={styles.actions}>
+      <Button label="No" variant={myVote?.vote === false ? 'no' : 'secondary'} style={{ flex: 1 }} disabled={busy} onPress={() => act(() => castVote(bill.id, false))} accessibilityLabel="Vote no" />
+      <Button label="Yes" variant={myVote?.vote === true ? 'yes' : 'secondary'} style={{ flex: 1 }} disabled={busy} onPress={() => act(() => castVote(bill.id, true))} accessibilityLabel="Vote yes" />
+    </View>
+  );
+
+  return (
+    <Screen edges={['left', 'right']} refreshControl={<RefreshControl refreshing={detail.refreshing} onRefresh={detail.reload} />}>
+      <BillCard bill={bill} revealOutcome={canSeeResult} />
+
+      <SectionLabel>Your vote</SectionLabel>
+      {myVote === null ? (
+        <Card style={{ gap: Spacing.three }}>
+          <ThemedText themeColor="textSecondary">
+            {decided ? `Vote to see how the ${body} voted.` : `How would you vote? The ${body} hasn't decided yet.`}
+          </ThemedText>
+          {voteButtons}
+        </Card>
+      ) : !decided ? (
+        <Card style={{ gap: Spacing.three }}>
+          <ThemedText themeColor="textSecondary">You can change your vote until the {body} decides.</ThemedText>
+          {voteButtons}
+          <Button label="Withdraw my vote" variant="ghost" disabled={busy} onPress={() => act(() => withdrawVote(bill.id))} />
+        </Card>
+      ) : (
+        <Card>
+          <ThemedText type="smallBold" style={{ fontSize: 18 }}>
+            You voted {myVote.vote ? 'Yes' : 'No'}
+            {myVote.before_decision ? ' before the council did' : ''}.
+          </ThemedText>
+          {councilVotes.length ? (
+            <ThemedText themeColor="textSecondary">
+              {(() => {
+                const a = agreement(councilVotes, myVote.vote);
+                return `${a.agreed} of ${a.total} members voted like you.`;
+              })()}
+            </ThemedText>
+          ) : null}
+        </Card>
+      )}
+
+      {canSeeResult ? (
+        <>
+          <SectionLabel>
+            {body} vote · {bill.outcome === 'passed' ? 'Passed' : 'Failed'} {formatDate(bill.decided_on)}
+          </SectionLabel>
+          <RollCall rows={councilVotes} myVote={myVote.vote} />
+        </>
+      ) : null}
+
+      {bill.status ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          Latest status: {bill.status}
+        </ThemedText>
+      ) : null}
+
+      {bill.documents.length ? (
+        <>
+          <SectionLabel>Official documents</SectionLabel>
+          <Card>
+            {bill.documents.slice(0, 12).map((d) => (
+              <ExternalLink key={d.url} href={d.url as `https://${string}`}>
+                <ThemedText type="linkPrimary">{d.label} ↗</ThemedText>
+              </ExternalLink>
+            ))}
+          </Card>
+        </>
+      ) : null}
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  actions: { flexDirection: 'row', gap: Spacing.three },
+});

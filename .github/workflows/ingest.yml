@@ -1,0 +1,53 @@
+name: Ingest bills
+
+on:
+  schedule:
+    # Twice a day: ~7:43am and ~6:43pm Eastern (after most council meetings end)
+    - cron: '43 12 * * *'
+    - cron: '43 23 * * *'
+  workflow_dispatch:
+    inputs:
+      cities:
+        description: 'Cities to ingest (space-separated: seattle sf dc). Empty = all.'
+        required: false
+        default: ''
+      notify:
+        description: 'Send push notifications'
+        type: boolean
+        default: true
+
+concurrency:
+  group: ingest
+  cancel-in-progress: false
+
+jobs:
+  ingest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: ingest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ingest/package-lock.json
+      - run: npm ci
+      - name: Ingest
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          DC_LIMS_API_KEY: ${{ secrets.DC_LIMS_API_KEY }}
+          EXPO_ACCESS_TOKEN: ${{ secrets.EXPO_ACCESS_TOKEN }}
+          CITIES: ${{ inputs.cities }}
+          NO_NOTIFY: ${{ github.event_name == 'workflow_dispatch' && !inputs.notify }}
+        run: |
+          args=()
+          for c in $CITIES; do
+            [[ "$c" =~ ^[a-z]+$ ]] || { echo "bad city: $c"; exit 2; }
+            args+=("$c")
+          done
+          [[ "$NO_NOTIFY" == "true" ]] && args+=(--no-notify)
+          npm run ingest -- "${args[@]}"

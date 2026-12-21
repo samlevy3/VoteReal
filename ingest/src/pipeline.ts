@@ -1,0 +1,150 @@
+import { sendPush, type PushMessage, type PushResult } from './push.ts';
+import type { Store } from './store.ts';
+import type { SourceAdapter } from './types.ts';
+
+export interface RunOptions {
+  jurisdiction: string;
+  cityName: string;
+  adapter: SourceAdapter;
+  store: Store;
+  now?: Date;
+  /** How far back to look on the first run. */
+  backfillDays?: number;
+  /** Send push notifications (otherwise pending notices are only marked as handled). */
+  notify?: boolean;
+  /** Only alert about new bills introduced within this many days (avoids backfill spam). */
+  freshDays?: number;
+  push?: (messages: PushMessage[]) => Promise<PushResult>;
+  log?: (msg: string) => void;
+}
+
+export interface RunSummary {
+  jurisdiction: string;
+  listed: number;
+  changed: number;
+  upserted: number;
+  failed: number;
+  pushes: number;
+}
+
+const DAY = 86_400_000;
+
+export async function runJurisdiction(o: RunOptions): Promise<RunSummary> {
+  const now = o.now ?? new Date();
+  const log = o.log ?? ((m) => console.log(`[${o.jurisdiction}] ${m}`));
+  const summary: RunSummary = { jurisdiction: o.jurisdiction, listed: 0, changed: 0, upserted: 0, failed: 0, pushes: 0 };
+
+  try {
+    const last = await o.store.lastSuccessfulRun(o.jurisdiction);
+    // Overlap by a day so nothing slips between runs.
+    const since = last ? new Date(last.getTime() - DAY) : new Date(now.getTime() - (o.backfillDays ?? 120) * DAY);
+    log(`fetching changes since ${since.toISOString().slice(0, 10)}`);
+
+    const roster = await o.adapter.members();
+    if (roster) {
+      await o.store.syncRoster(o.jurisdiction, roster);
+      log(`roster: ${roster.length} members`);
+    }
+
+    const listings = await o.adapter.listBills(since);
+    const stored = await o.store.storedBills(o.jurisdiction);
+    const changed = listings.filter((l) => stored.get(l.externalId)?.hash !== l.hash);
+    summary.listed = listings.length;
+    summary.changed = changed.length;
+    log(`${listings.length} bills listed, ${changed.length} new or changed`);
+
+    for (const l of changed) {
+      try {
+        const bill = await o.adapter.bill(l.externalId);
+        if (!bill) continue;
+        // Don't add bills that died before we ever saw them.
+        if (bill.dead && !stored.has(l.externalId)) continue;
+        const memberIds = await o.store.ensureMembers(
+          o.jurisdiction,
+          bill.votes.map((v) => ({ externalId: v.memberExternalId, name: v.memberName })),
+          roster === null, // derive the active roster from roll calls when the source has none
+        );
+        const billId = await o.store.upsertBill(o.jurisdiction, bill, l.hash);
+        await o.store.replaceVotes(
+          billId,
+          bill.votes.flatMap((v) => {
+            const memberId = memberIds.get(v.memberExternalId);
+            return memberId ? [{ memberId, vote: v.vote }] : [];
+          }),
+        );
+        summary.upserted++;
+      } catch (err) {
+        summary.failed++;
+        log(`bill ${l.externalId} failed: ${(err as Error).message}`);
+      }
+    }
+
+    summary.pushes = await handleNotices(o, now, log);
+
+    const ok = summary.failed <= Math.max(3, summary.changed * 0.2);
+    await o.store.recordRun(o.jurisdiction, now, {
+      ok,
+      billsUpserted: summary.upserted,
+      error: ok ? undefined : `${summary.failed} of ${summary.changed} bills failed`,
+    });
+    if (!ok) throw new Error(`${summary.failed} of ${summary.changed} bills failed`);
+    log(`done: ${summary.upserted} upserted, ${summary.failed} failed, ${summary.pushes} pushes`);
+    return summary;
+  } catch (err) {
+    await o.store
+      .recordRun(o.jurisdiction, now, { ok: false, billsUpserted: summary.upserted, error: (err as Error).message })
+      .catch(() => {});
+    throw err;
+  }
+}
+
+async function handleNotices(o: RunOptions, now: Date, log: (m: string) => void): Promise<number> {
+  const push = o.push ?? ((m) => sendPush(m));
+  const freshCutoff = new Date(now.getTime() - (o.freshDays ?? 3) * DAY).toISOString().slice(0, 10);
+  let pushes = 0;
+
+  // New bills -> everyone following this city.
+  const pendingNew = await o.store.pendingNotices(o.jurisdiction, 'new');
+  const fresh = pendingNew.filter((b) => b.outcome === null && (b.introducedOn ?? '') >= freshCutoff);
+  if (o.notify && fresh.length) {
+    const tokens = await o.store.tokensForNewBills(o.jurisdiction);
+    const messages: PushMessage[] = tokens.map(({ token }) =>
+      fresh.length === 1
+        ? { to: token, title: `New ${o.cityName} bill`, body: fresh[0]!.title, data: { billId: fresh[0]!.billId } }
+        : { to: token, title: `${fresh.length} new ${o.cityName} bills`, body: 'Vote before the council does.', data: { screen: 'vote' } },
+    );
+    pushes += await deliver(o, push, messages, log);
+  }
+  await o.store.markNotified(pendingNew.map((b) => b.billId), 'new');
+
+  // Decided bills -> people who voted on them beforehand.
+  const pendingDecided = await o.store.pendingNotices(o.jurisdiction, 'decided');
+  if (o.notify && pendingDecided.length) {
+    const byId = new Map(pendingDecided.map((b) => [b.billId, b]));
+    const recipients = await o.store.tokensForDecided(pendingDecided.map((b) => b.billId));
+    const perToken = new Map<string, string[]>();
+    for (const r of recipients) perToken.set(r.token, [...(perToken.get(r.token) ?? []), r.billId]);
+    const messages: PushMessage[] = [...perToken].map(([token, ids]) => {
+      if (ids.length === 1) {
+        const b = byId.get(ids[0]!)!;
+        return { to: token, title: `Council vote: ${b.outcome === 'passed' ? 'passed' : 'failed'}`, body: `${b.title} — see how you compare.`, data: { billId: b.billId } };
+      }
+      return { to: token, title: `${ids.length} bills you voted on were decided`, body: 'See how your council voted.', data: { screen: 'history' } };
+    });
+    pushes += await deliver(o, push, messages, log);
+  }
+  await o.store.markNotified(pendingDecided.map((b) => b.billId), 'decided');
+  return pushes;
+}
+
+async function deliver(o: RunOptions, push: NonNullable<RunOptions['push']>, messages: PushMessage[], log: (m: string) => void) {
+  if (!messages.length) return 0;
+  try {
+    const r = await push(messages);
+    await o.store.deleteTokens(r.deadTokens);
+    return r.sent;
+  } catch (err) {
+    log(`push failed: ${(err as Error).message}`); // notifications are best-effort
+    return 0;
+  }
+}

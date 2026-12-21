@@ -1,0 +1,106 @@
+import { useState } from 'react';
+import { Alert, KeyboardAvoidingView, Platform, StyleSheet, TextInput, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { ThemedText } from '@/components/themed-text';
+import { Button } from '@/components/ui';
+import { Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
+import { useSession } from '@/lib/session';
+
+export default function SignIn() {
+  const theme = useTheme();
+  const { startAnonymous, sendEmailCode, verifyEmailCode } = useSession();
+  const [mode, setMode] = useState<'start' | 'email' | 'code'>('start');
+  const [email, setEmail] = useState('');
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function run(fn: () => Promise<void>, next?: () => void) {
+    setBusy(true);
+    setError(null);
+    try {
+      await fn();
+      next?.();
+    } catch (e) {
+      const msg = (e as Error).message;
+      setError(msg);
+      if (Platform.OS !== 'web') Alert.alert('Sign-in problem', msg);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const input = [styles.input, { color: theme.text, borderColor: theme.border, backgroundColor: theme.backgroundElement }];
+
+  return (
+    <SafeAreaView style={[styles.safe, { backgroundColor: theme.background }]}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.wrap}>
+        <View style={{ gap: Spacing.two }}>
+          <ThemedText type="title" accessibilityRole="header">
+            VoteReal
+          </ThemedText>
+          <ThemedText style={{ fontSize: 19, lineHeight: 27 }} themeColor="textSecondary">
+            Vote on the same bills as your city council, then see who voted like you. Seattle, DC and San Francisco.
+          </ThemedText>
+        </View>
+
+        <View style={{ gap: Spacing.three }}>
+          {mode === 'start' ? (
+            <>
+              <Button label="Get started" loading={busy} onPress={() => run(startAnonymous)} />
+              <Button label="I have an account" variant="ghost" onPress={() => setMode('email')} />
+              <ThemedText type="small" themeColor="textSecondary" style={{ textAlign: 'center' }}>
+                No sign-up needed. You can add an email later to keep your votes.
+              </ThemedText>
+            </>
+          ) : mode === 'email' ? (
+            <>
+              <TextInput
+                style={input}
+                placeholder="you@example.com"
+                placeholderTextColor={theme.textSecondary}
+                autoCapitalize="none"
+                autoComplete="email"
+                keyboardType="email-address"
+                value={email}
+                onChangeText={setEmail}
+                accessibilityLabel="Email"
+              />
+              <Button label="Email me a code" loading={busy} disabled={!email.includes('@')} onPress={() => run(() => sendEmailCode(email.trim()), () => setMode('code'))} />
+              <Button label="Back" variant="ghost" onPress={() => setMode('start')} />
+            </>
+          ) : (
+            <>
+              <ThemedText themeColor="textSecondary">Enter the 6-digit code we sent to {email}.</ThemedText>
+              <TextInput
+                style={input}
+                placeholder="123456"
+                placeholderTextColor={theme.textSecondary}
+                keyboardType="number-pad"
+                autoComplete="one-time-code"
+                value={code}
+                onChangeText={setCode}
+                accessibilityLabel="Verification code"
+              />
+              <Button label="Sign in" loading={busy} disabled={code.trim().length < 6} onPress={() => run(() => verifyEmailCode(email.trim(), code.trim()))} />
+              <Button label="Use a different email" variant="ghost" onPress={() => setMode('email')} />
+            </>
+          )}
+          {error ? (
+            <ThemedText type="small" style={{ color: theme.no, textAlign: 'center' }}>
+              {error}
+            </ThemedText>
+          ) : null}
+        </View>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safe: { flex: 1 },
+  wrap: { flex: 1, justifyContent: 'space-between', padding: Spacing.four, maxWidth: 520, width: '100%', alignSelf: 'center' },
+  input: { borderWidth: 1, borderRadius: 12, paddingHorizontal: Spacing.three, paddingVertical: 14, fontSize: 17 },
+});
