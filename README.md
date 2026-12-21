@@ -32,7 +32,18 @@ Over time, the **Council** tab shows how often each member votes the way you wou
 | San Francisco | Legistar Web API (`sfgov`) | No | Ordinances, Resolutions |
 | DC | [DC Council LIMS API](https://lims.dccouncil.gov) (`/api/v2/PublicData`) | **Yes**: request one from the DC Council | Bills |
 
-Ceremonial items such as commendations and proclamations are filtered out. A bill counts as **decided** once the full body takes a final roll call: not a committee vote, a first reading or an amendment. To add a Legistar city, add one entry to `ingest/src/cities.ts` and one row to the jurisdictions migration.
+Ceremonial items such as commendations and proclamations are filtered out. A bill counts as **decided** once the full body takes a final roll call: not a committee vote, a first reading or an amendment.
+
+## Adding a city
+
+Everything city-specific lives in one entry in `ingest/src/cities.ts`; there are no schema changes. The data job syncs the city's name, districts and seats into the database on every run.
+
+1. **Data source.** For a Legistar city, set `client` (the subdomain of `<client>.legistar.com`), `bodyName` (the full body as Legistar names it) and `matterTypes`. Optionally add `summaryDocPattern` for the attachment holding the city's own plain-language summary. For another system, write an adapter that implements `SourceAdapter` in `ingest/src/types.ts` (see `dclims.ts`).
+2. **Districts (optional).** Point `districts.url` at the city's council-district GeoJSON (ArcGIS: `.../query?where=1%3D1&outFields=...&outSR=4326&f=geojson`) and set `idField`, `idPrefix` and `label`. If the layer names each district's representative, set `repNameField` (plus the optional email, phone and URL fields). If it doesn't, fill in `memberDistricts`. Any member without a district is treated as citywide. Leave `districts` out for a body elected entirely citywide.
+3. **Routine items (optional).** Add `routinePatterns` for local ceremonial items that the shared rules miss.
+4. **Check it.** Run `npm run dry-run -- <city>`, or push and read the "Source check" workflow. It reports bills, votes, districts, which representatives were matched, and upcoming agendas, and warns about anything missing.
+
+These features work automatically for every city: topic tags, official and AI summaries, split-vote focus and feed ranking, "your representatives", contacting reps, vote-coming-up alerts (from first readings, plus agendas where the source has them), community results and topic-level matches.
 
 ## Setup
 
