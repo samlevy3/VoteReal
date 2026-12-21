@@ -7,6 +7,7 @@ import { Button } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useSession } from '@/lib/session';
+import { emailAuthEnabled } from '@/lib/supabase';
 
 export default function SignIn() {
   const theme = useTheme();
@@ -50,9 +51,9 @@ export default function SignIn() {
           {mode === 'start' ? (
             <>
               <Button label="Get started" loading={busy} onPress={() => run(startAnonymous)} />
-              <Button label="I have an account" variant="ghost" onPress={() => setMode('email')} />
+              {emailAuthEnabled ? <Button label="I have an account" variant="ghost" onPress={() => setMode('email')} /> : null}
               <ThemedText type="small" themeColor="textSecondary" style={{ textAlign: 'center' }}>
-                No sign-up needed. You can add an email later to keep your votes.
+                {emailAuthEnabled ? 'No sign-up needed. You can add an email later to keep your votes.' : 'No sign-up needed.'}
               </ThemedText>
             </>
           ) : mode === 'email' ? (

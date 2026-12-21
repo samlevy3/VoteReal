@@ -9,6 +9,7 @@ import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { registerForPush } from '@/lib/notifications';
 import { useSession } from '@/lib/session';
+import { emailAuthEnabled } from '@/lib/supabase';
 
 export default function SettingsScreen() {
   const { profile, updateProfile, session, isAnonymous, signOut, jurisdictions } = useSession();
@@ -53,7 +54,11 @@ export default function SettingsScreen() {
       ) : null}
 
       <SectionLabel>Account</SectionLabel>
-      {isAnonymous ? <LinkEmail /> : (
+      {isAnonymous && emailAuthEnabled ? <LinkEmail /> : isAnonymous ? (
+        <Card>
+          <ThemedText themeColor="textSecondary">Your votes are saved to this device&apos;s account.</ThemedText>
+        </Card>
+      ) : (
         <Card>
           <ThemedText>Signed in as {session?.user.email}</ThemedText>
         </Card>
@@ -64,7 +69,7 @@ export default function SettingsScreen() {
         onPress={() => {
           const go = () => signOut().catch((e) => Alert.alert('Sign out failed', e.message));
           if (isAnonymous && Platform.OS !== 'web') {
-            Alert.alert('Sign out?', "You haven't added an email, so your votes can't be recovered after signing out.", [
+            Alert.alert('Sign out?', "Your votes can't be recovered after signing out.", [
               { text: 'Cancel', style: 'cancel' },
               { text: 'Sign out', style: 'destructive', onPress: go },
             ]);
