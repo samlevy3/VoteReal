@@ -115,7 +115,7 @@ export function dcLimsAdapter(opts: { apiKey: string; now?: () => Date }, http =
         ),
         votes: (final?.voteDetails?.votes ?? []).map((v) => ({
           memberExternalId: nameSlug(v.councilMember),
-          memberName: v.councilMember,
+          memberName: v.councilMember.trim(),
           vote: normalizeVote(v.vote === 'Recused' ? 'abstain' : v.vote === 'Present' ? 'other' : v.vote),
         })),
         dead: !final && !!lastAction && DEAD.test(lastAction.actionDescription),

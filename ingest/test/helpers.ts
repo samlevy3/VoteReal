@@ -56,6 +56,9 @@ export class MemoryStore implements Store {
     }
     return out;
   }
+  async setActiveMembers(j: string, ids: string[]) {
+    for (const [k, m] of this.members) if (k.startsWith(`${j}:`)) m.active = ids.includes(k.slice(j.length + 1));
+  }
   async upsertBill(j: string, b: NormalizedBill, hash: string) {
     const k = `${j}:${b.externalId}`;
     const prev = this.bills.get(k);

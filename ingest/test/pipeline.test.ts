@@ -49,11 +49,21 @@ describe('pipeline', () => {
     expect(store.bills.has('sf:6')).toBe(false);
   });
 
-  it('creates members from roll calls when the source has no roster (DC)', async () => {
+  it('derives the current members from the newest roll call when the source has no roster (DC)', async () => {
     const store = new MemoryStore();
-    const a = adapter({ 'B1': bill('B1', { outcome: 'failed', decidedOn: '2026-12-02', votes: [{ memberExternalId: 'charles-allen', memberName: 'Charles Allen', vote: 'no' }] }) }, { B1: 'h' }, false);
+    const v = (id: string, name: string) => ({ memberExternalId: id, memberName: name, vote: 'yes' as const });
+    const a = adapter(
+      {
+        B1: bill('B1', { outcome: 'passed', decidedOn: '2026-06-02', votes: [v('trayon-white', 'Trayon White'), v('charles-allen', 'Charles Allen')] }),
+        B2: bill('B2', { outcome: 'passed', decidedOn: '2026-12-02', votes: [v('jamal-holtz', 'Jamal Holtz'), v('charles-allen', 'Charles Allen')] }),
+      },
+      { B1: 'h', B2: 'h' },
+      false,
+    );
     await runJurisdiction({ jurisdiction: 'dc', cityName: 'DC', adapter: a, store, now: NOW, notify: false, log: quiet });
     expect(store.members.get('dc:charles-allen')).toMatchObject({ name: 'Charles Allen', active: true });
+    expect(store.members.get('dc:jamal-holtz')?.active).toBe(true);
+    expect(store.members.get('dc:trayon-white')?.active).toBe(false);
   });
 
   it('notifies followers about fresh bills only, and voters when bills are decided', async () => {

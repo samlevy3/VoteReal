@@ -53,6 +53,9 @@ export async function runJurisdiction(o: RunOptions): Promise<RunSummary> {
     summary.changed = changed.length;
     log(`${listings.length} bills listed, ${changed.length} new or changed`);
 
+    // For sources without a roster, the newest roll call tells us who sits on the body now.
+    let latestRollCall: { date: string; ids: string[] } | null = null;
+
     for (const l of changed) {
       try {
         const bill = await o.adapter.bill(l.externalId);
@@ -62,7 +65,7 @@ export async function runJurisdiction(o: RunOptions): Promise<RunSummary> {
         const memberIds = await o.store.ensureMembers(
           o.jurisdiction,
           bill.votes.map((v) => ({ externalId: v.memberExternalId, name: v.memberName })),
-          roster === null, // derive the active roster from roll calls when the source has none
+          false, // active flags are set from the newest roll call below (or from the roster)
         );
         const billId = await o.store.upsertBill(o.jurisdiction, bill, l.hash);
         await o.store.replaceVotes(
@@ -72,11 +75,19 @@ export async function runJurisdiction(o: RunOptions): Promise<RunSummary> {
             return memberId ? [{ memberId, vote: v.vote }] : [];
           }),
         );
+        if (bill.outcome && bill.decidedOn && bill.votes.length && (!latestRollCall || bill.decidedOn > latestRollCall.date)) {
+          latestRollCall = { date: bill.decidedOn, ids: bill.votes.map((v) => v.memberExternalId) };
+        }
         summary.upserted++;
       } catch (err) {
         summary.failed++;
         log(`bill ${l.externalId} failed: ${(err as Error).message}`);
       }
+    }
+
+    if (roster === null && latestRollCall) {
+      await o.store.setActiveMembers(o.jurisdiction, latestRollCall.ids);
+      log(`current members (from ${latestRollCall.date} roll call): ${latestRollCall.ids.length}`);
     }
 
     summary.pushes = await handleNotices(o, now, log);

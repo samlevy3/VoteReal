@@ -23,6 +23,8 @@ export interface Store {
   syncRoster(jurisdiction: string, members: NormalizedMember[]): Promise<void>;
   /** Make sure members exist (creating them from roll-call names); returns externalId -> id. */
   ensureMembers(jurisdiction: string, members: { externalId: string; name: string }[], markActive: boolean): Promise<Map<string, string>>;
+  /** Roster-less sources: mark exactly these members active (the latest roll call), others inactive. */
+  setActiveMembers(jurisdiction: string, externalIds: string[]): Promise<void>;
   upsertBill(jurisdiction: string, bill: NormalizedBill, hash: string): Promise<string>;
   replaceVotes(billId: string, votes: { memberId: string; vote: CouncilVote }[]): Promise<void>;
   pendingNotices(jurisdiction: string, kind: 'new' | 'decided'): Promise<PendingNotice[]>;
@@ -124,6 +126,13 @@ export class SupabaseStore implements Store {
       check(await this.db.from('members').update({ active: true }).in('id', existing.map((m) => m.id)), 'ensureMembers activate');
     }
     return out;
+  }
+
+  async setActiveMembers(j: string, ids: string[]) {
+    if (ids.length === 0) return;
+    const list = `(${ids.map((k) => `"${k}"`).join(',')})`;
+    check(await this.db.from('members').update({ active: true }).eq('jurisdiction_id', j).in('external_id', ids), 'setActiveMembers on');
+    check(await this.db.from('members').update({ active: false }).eq('jurisdiction_id', j).not('external_id', 'in', list), 'setActiveMembers off');
   }
 
   async upsertBill(j: string, b: NormalizedBill, hash: string) {
