@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit",
     "dry-run": "tsx src/dry-run.ts",
     "inspect-dc": "tsx src/inspect-dc.ts",
-    "inspect-dc-actions": "tsx src/inspect-dc-actions.ts"
+    "inspect-dc-actions": "tsx src/inspect-dc-actions.ts",
+    "probe": "tsx src/probe.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.23.0",
