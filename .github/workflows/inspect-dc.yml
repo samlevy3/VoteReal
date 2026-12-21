@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       bills:
-        description: 'DC bill numbers, space-separated (e.g. B26-0259)'
+        description: 'DC bill numbers, space-separated (e.g. B26-0259), or "actions" to tally vote actions'
         required: true
 
 jobs:
@@ -26,6 +26,7 @@ jobs:
           DC_LIMS_API_KEY: ${{ secrets.DC_LIMS_API_KEY }}
           BILLS: ${{ inputs.bills }}
         run: |
+          if [[ "$BILLS" == "actions" ]]; then npm run inspect-dc-actions -- 120; exit 0; fi
           args=()
           for b in $BILLS; do [[ "$b" =~ ^[A-Z]+[0-9]+-[0-9]+$ ]] || { echo "bad id: $b"; exit 2; }; args+=("$b"); done
           npm run inspect-dc -- "${args[@]}"

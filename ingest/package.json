@@ -10,7 +10,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "dry-run": "tsx src/dry-run.ts",
-    "inspect-dc": "tsx src/inspect-dc.ts"
+    "inspect-dc": "tsx src/inspect-dc.ts",
+    "inspect-dc-actions": "tsx src/inspect-dc-actions.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.121.0"
