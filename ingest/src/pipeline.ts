@@ -1,6 +1,11 @@
+import { excerpt, extractDocument, type Extracted } from './documents.ts';
 import { sendPush, type PushMessage, type PushResult } from './push.ts';
-import type { Store } from './store.ts';
-import type { SourceAdapter } from './types.ts';
+import type { BillExtras, Store } from './store.ts';
+import { tagByRules } from './subjects.ts';
+import type { NormalizedBill, SourceAdapter } from './types.ts';
+
+/** Bump to force every bill to be re-fetched and re-processed on the next run. */
+export const PIPELINE_VERSION = 'p2';
 
 export interface RunOptions {
   jurisdiction: string;
@@ -16,6 +21,8 @@ export interface RunOptions {
   freshDays?: number;
   push?: (messages: PushMessage[]) => Promise<PushResult>;
   log?: (msg: string) => void;
+  /** Downloads and extracts official documents; set to null to skip (tests, dry runs). */
+  extract?: ((url: string) => Promise<Extracted | null>) | null;
 }
 
 export interface RunSummary {
@@ -48,7 +55,8 @@ export async function runJurisdiction(o: RunOptions): Promise<RunSummary> {
 
     const listings = await o.adapter.listBills(since);
     const stored = await o.store.storedBills(o.jurisdiction);
-    const changed = listings.filter((l) => stored.get(l.externalId)?.hash !== l.hash);
+    const versioned = listings.map((l) => ({ ...l, hash: `${PIPELINE_VERSION}|${l.hash}` }));
+    const changed = versioned.filter((l) => stored.get(l.externalId)?.hash !== l.hash);
     summary.listed = listings.length;
     summary.changed = changed.length;
     log(`${listings.length} bills listed, ${changed.length} new or changed`);
@@ -67,7 +75,9 @@ export async function runJurisdiction(o: RunOptions): Promise<RunSummary> {
           bill.votes.map((v) => ({ externalId: v.memberExternalId, name: v.memberName })),
           false, // active flags are set from the newest roll call below (or from the roster)
         );
-        const billId = await o.store.upsertBill(o.jurisdiction, bill, l.hash);
+        const { extras, text } = await prepare(bill, o.extract === undefined ? (u) => extractDocument(u) : o.extract, log);
+        const billId = await o.store.upsertBill(o.jurisdiction, bill, l.hash, extras);
+        if (text) await o.store.saveBillText(billId, text.text, text.source);
         await o.store.replaceVotes(
           billId,
           bill.votes.flatMap((v) => {
@@ -107,6 +117,49 @@ export async function runJurisdiction(o: RunOptions): Promise<RunSummary> {
       .catch(() => {});
     throw err;
   }
+}
+
+/**
+ * Official summary (from the source, or extracted from the city's summary document),
+ * free rule-based subject tags, and bill text for the AI step.
+ */
+export async function prepare(
+  bill: NormalizedBill,
+  extract: ((url: string) => Promise<Extracted | null>) | null,
+  log: (m: string) => void,
+): Promise<{ extras: BillExtras; text: { text: string; source: string } | null }> {
+  let officialSummary = bill.officialSummary ?? null;
+  const tryExtract = async (url: string) => {
+    if (!extract) return null;
+    try {
+      return await extract(url);
+    } catch (err) {
+      log(`  could not read ${url}: ${(err as Error).message}`);
+      return null;
+    }
+  };
+
+  if (!officialSummary && bill.summaryDoc) {
+    const doc = await tryExtract(bill.summaryDoc.url);
+    if (doc && doc.text.length >= 80) officialSummary = { text: excerpt(doc.text), label: bill.summaryDoc.label, url: bill.summaryDoc.url };
+  }
+
+  let text: { text: string; source: string } | null = null;
+  for (const d of bill.textDocs ?? []) {
+    const doc = await tryExtract(d.url);
+    if (doc && doc.text.length >= 400) {
+      text = { text: doc.text, source: d.url };
+      break;
+    }
+  }
+
+  const ruleSubjects = tagByRules({
+    committees: bill.committees ?? [],
+    title: bill.title,
+    officialTitle: bill.officialTitle,
+    officialSummary: officialSummary?.text,
+  });
+  return { extras: { ruleSubjects, officialSummary }, text };
 }
 
 async function handleNotices(o: RunOptions, now: Date, log: (m: string) => void): Promise<number> {

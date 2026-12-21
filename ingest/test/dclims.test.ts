@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanStatus, councilPeriod, dcLimsAdapter } from '../src/dclims.ts';
+import { cleanStatus, cleanSummary, councilPeriod, dcLimsAdapter, pickFinalAction } from '../src/dclims.ts';
 import { Http } from '../src/http.ts';
 import { fakeFetch } from './helpers.ts';
 
@@ -109,5 +109,78 @@ describe('dc lims adapter', () => {
     );
     await a.listBills(new Date('2026-11-01'));
     expect(await a.bill('B26-0500')).toMatchObject({ outcome: null, decidedOn: null, votes: [], dead: false });
+  });
+});
+
+describe('dc lims: real detail shape', () => {
+  const roll = (result: string, votes: [string, string][]) => ({
+    voteType: 'Roll Call', voteResult: result, votes: votes.map(([councilMember, vote]) => ({ councilMember, vote })),
+  });
+  const realDetails = {
+    subCategory: 'Permanent Bill',
+    introductionDate: '2025-05-22T00:00:00',
+    introducers: [{ memberName: 'Mendelson, Phil' }],
+    coIntroducers: null,
+    coSponsors: null,
+    committeesReferredTo: ['Business and Economic Development'],
+    committeeReReferral: [{ committeeName: ['Committee of the Whole'] }],
+    status: 'Under Council Review',
+    legislationDocument: 'https://lims.dccouncil.gov/downloads/LIMS/57779/Introduction/B26-0259-Introduction.pdf?Id=212149',
+    additionalInformation: 'BILL SUMMARY - As introduced, Bill 26-259 would create a new medical cannabis retailer craft preparation endorsement.',
+    committeeMarkup: [{ committeePrint: 'https://lims.dccouncil.gov/downloads/LIMS/57779/Committee_Print/B26-0259-Committee_Print2.pdf', committeeReport: null }],
+    actions: [
+      { action: 'First Reading ', actionDate: '2026-12-01T00:00:00', attachmentType: 'Engrossment', attachment: 'https://lims.dccouncil.gov/x/Engrossment1.pdf', voteDetails: roll('Approved', [['Anita Bonds', 'Yes']]) },
+      { action: 'Final Reading', actionDate: '2026-12-16T00:00:00', attachmentType: 'Enrollment', attachment: 'https://lims.dccouncil.gov/x/Enrollment1.pdf', voteDetails: roll('Approved', [['Anita Bonds', 'Yes'], ['Charles Allen', 'No']]) },
+      // An amendment vote recorded after the final reading on the same day must not be taken as the bill's vote.
+      { action: 'Amendment (Nadeau)', actionDate: '2026-12-16T00:00:00', attachmentType: '', attachment: null, voteDetails: roll('Passed', [['Anita Bonds', 'No'], ['Charles Allen', 'Yes']]) },
+    ],
+  };
+  const listing = [{
+    legislationNumber: 'B26-0259', title: 'Medical Cannabis Omnibus Amendment Act of 2026', lawNumber: null,
+    legislationHistory: [{ actionDate: 'Dec 16, 2026', actionDescription: 'Final Reading, CC ', downloadURL: null }],
+  }];
+
+  it('takes the final reading, not a later amendment vote', async () => {
+    const a = dcLimsAdapter({ apiKey: 'k', now: () => new Date('2026-12-21') }, new Http({ fetch: fakeFetch([['/BulkData/1/26', listing], ['/LegislationDetails/B26-0259', realDetails]]), minIntervalMs: 0 }));
+    await a.listBills(new Date('2026-11-01'));
+    const b = await a.bill('B26-0259');
+    expect(b?.votes.map((v) => v.vote)).toEqual(['yes', 'no']);
+    expect(b).toMatchObject({
+      outcome: 'passed',
+      decidedOn: '2026-12-16',
+      introducedOn: '2025-05-22',
+      billType: 'Permanent Bill',
+      status: 'Final Reading',
+      sponsors: ['Phil Mendelson'],
+      committees: ['Business and Economic Development', 'Committee of the Whole'],
+      officialSummary: {
+        text: 'As introduced, Bill 26-259 would create a new medical cannabis retailer craft preparation endorsement.',
+        label: 'Council bill summary',
+        url: 'https://lims.dccouncil.gov/Legislation/B26-0259',
+      },
+    });
+    // Latest text version first.
+    expect(b?.textDocs?.map((d) => d.url)).toEqual([
+      'https://lims.dccouncil.gov/x/Enrollment1.pdf',
+      'https://lims.dccouncil.gov/x/Engrossment1.pdf',
+      'https://lims.dccouncil.gov/downloads/LIMS/57779/Committee_Print/B26-0259-Committee_Print2.pdf',
+    ]);
+  });
+
+  it('does not decide a bill on a first reading or amendment alone', () => {
+    expect(pickFinalAction(realDetails.actions.filter((a) => a.action !== 'Final Reading'), 'Permanent Bill')).toBeUndefined();
+  });
+
+  it('accepts a single unlabeled vote for emergency bills', () => {
+    const one = [{ action: 'Approved', actionDate: '2026-12-01T00:00:00', attachment: null, voteDetails: roll('Approved', [['A', 'Yes']]) }];
+    expect(pickFinalAction(one, 'Emergency Bill')?.action).toBe('Approved');
+    expect(pickFinalAction(one, 'Permanent Bill')).toBeUndefined();
+  });
+
+  it('cleans the council summary prefix', () => {
+    expect(cleanSummary('BILL SUMMARY - As introduced, Bill 26-90 would create a Neighborhood Management Authority.')).toBe(
+      'As introduced, Bill 26-90 would create a Neighborhood Management Authority.',
+    );
+    expect(cleanSummary(null)).toBeNull();
   });
 });

@@ -26,6 +26,14 @@ export interface NormalizedBill {
   votes: { memberExternalId: string; memberName: string; vote: CouncilVote }[];
   /** Withdrawn/filed/tabled without a final vote: drop from the feed. */
   dead?: boolean;
+  /** Committees the bill was referred to (used for subject tags). */
+  committees?: string[];
+  /** Plain-language summary the city itself published, when the source gives it as text. */
+  officialSummary?: { text: string; label: string; url: string } | null;
+  /** A document that holds the city's own plain-language summary (extracted by the pipeline). */
+  summaryDoc?: { label: string; url: string } | null;
+  /** Bill text documents, best first (latest version first). Used as AI input. */
+  textDocs?: { label: string; url: string }[];
 }
 
 /** A cheap fingerprint of a bill as listed, used to skip unchanged bills. */

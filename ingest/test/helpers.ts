@@ -1,5 +1,5 @@
 import type { Fetch } from '../src/http.ts';
-import type { PendingNotice, Store, StoredBill } from '../src/store.ts';
+import type { BillExtras, PendingNotice, Store, StoredBill } from '../src/store.ts';
 import type { CouncilVote, NormalizedBill, NormalizedMember } from '../src/types.ts';
 
 /** fetch stub: routes are [predicate-substring, body]; first substring match wins. */
@@ -15,6 +15,7 @@ export function fakeFetch(routes: [string | RegExp, unknown][], calls: string[] 
 
 interface MemBill extends NormalizedBill {
   id: string;
+  extras?: BillExtras;
   hash: string;
   notifiedNew: boolean;
   notifiedDecided: boolean;
@@ -59,11 +60,13 @@ export class MemoryStore implements Store {
   async setActiveMembers(j: string, ids: string[]) {
     for (const [k, m] of this.members) if (k.startsWith(`${j}:`)) m.active = ids.includes(k.slice(j.length + 1));
   }
-  async upsertBill(j: string, b: NormalizedBill, hash: string) {
+  texts = new Map<string, { text: string; source: string }>();
+  async saveBillText(billId: string, text: string, source: string) { this.texts.set(billId, { text, source }); }
+  async upsertBill(j: string, b: NormalizedBill, hash: string, extras?: BillExtras) {
     const k = `${j}:${b.externalId}`;
     const prev = this.bills.get(k);
     const id = prev?.id ?? `b${++this.seq}`;
-    this.bills.set(k, { ...b, id, hash, notifiedNew: prev?.notifiedNew ?? false, notifiedDecided: prev?.notifiedDecided ?? false });
+    this.bills.set(k, { ...b, id, hash, extras, notifiedNew: prev?.notifiedNew ?? false, notifiedDecided: prev?.notifiedDecided ?? false });
     return id;
   }
   async replaceVotes(billId: string, v: { memberId: string; vote: CouncilVote }[]) { this.votes.set(billId, v); }

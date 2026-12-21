@@ -23,7 +23,7 @@ concurrency:
 jobs:
   ingest:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: ingest
@@ -41,6 +41,7 @@ jobs:
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
           DC_LIMS_API_KEY: ${{ secrets.DC_LIMS_API_KEY }}
           EXPO_ACCESS_TOKEN: ${{ secrets.EXPO_ACCESS_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           CITIES: ${{ inputs.cities }}
           NO_NOTIFY: ${{ github.event_name == 'workflow_dispatch' && !inputs.notify }}
         run: |

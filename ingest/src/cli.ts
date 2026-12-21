@@ -1,6 +1,8 @@
-// Usage: npm run ingest -- [city ...] [--no-notify] [--backfill-days=120]
-// Env: SUPABASE_URL, SUPABASE_SECRET_KEY (or SUPABASE_SERVICE_ROLE_KEY), DC_LIMS_API_KEY, EXPO_ACCESS_TOKEN (optional)
+// Usage: npm run ingest -- [city ...] [--no-notify] [--no-ai] [--backfill-days=120] [--ai-wait-minutes=10]
+// Env: SUPABASE_URL, SUPABASE_SECRET_KEY (or SUPABASE_SERVICE_ROLE_KEY), DC_LIMS_API_KEY,
+//      ANTHROPIC_API_KEY (optional: AI summaries), EXPO_ACCESS_TOKEN (optional)
 import { CITIES } from './cities.ts';
+import { anthropicBatchClient, runEnrichment } from './enrich.ts';
 import { runJurisdiction } from './pipeline.ts';
 import { sendPush } from './push.ts';
 import { SupabaseStore } from './store.ts';
@@ -9,6 +11,7 @@ const args = process.argv.slice(2);
 const flags = new Set(args.filter((a) => a.startsWith('--')).map((a) => a.split('=')[0]));
 const wanted = args.filter((a) => !a.startsWith('--'));
 const backfill = Number(args.find((a) => a.startsWith('--backfill-days='))?.split('=')[1] ?? 120);
+const aiWait = Number(args.find((a) => a.startsWith('--ai-wait-minutes='))?.split('=')[1] ?? 10);
 
 const url = process.env.SUPABASE_URL;
 const key = process.env.SUPABASE_SECRET_KEY ?? process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -46,4 +49,18 @@ for (const city of CITIES.filter((c) => wanted.length === 0 || wanted.includes(c
     console.error(`[${city.id}] FAILED: ${(err as Error).message}`);
   }
 }
+const anthropicKey = process.env.ANTHROPIC_API_KEY;
+if (flags.has('--no-ai')) {
+  console.log('[ai] skipped (--no-ai)');
+} else if (!anthropicKey) {
+  console.log('[ai] skipped: ANTHROPIC_API_KEY not set (bills keep their official summaries and rule-based tags)');
+} else {
+  try {
+    await runEnrichment({ store, client: await anthropicBatchClient(anthropicKey), waitMs: aiWait * 60_000 });
+  } catch (err) {
+    failures++;
+    console.error(`[ai] FAILED: ${(err as Error).message}`);
+  }
+}
+
 process.exit(failures ? 1 : 0);

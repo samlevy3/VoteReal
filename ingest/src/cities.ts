@@ -22,6 +22,9 @@ export const CITIES: City[] = [
           bodyName: 'City Council',
           matterTypes: ['Council Bill (CB)', 'Resolution (Res)'],
           typeLabels: { 'Council Bill (CB)': 'Council Bill', 'Resolution (Res)': 'Resolution' },
+          summaryDocPattern: /summary (and|&) fiscal note/i,
+          summaryLabel: 'Council staff summary',
+          textDocPattern: /^(cb|res|ord)\b|ordinance|resolution|legislation/i,
         },
         new Http(),
       ),
@@ -30,7 +33,17 @@ export const CITIES: City[] = [
     id: 'sf',
     name: 'San Francisco',
     adapter: () =>
-      legistarAdapter({ client: 'sfgov', bodyName: 'Board of Supervisors', matterTypes: ['Ordinance', 'Resolution'] }, new Http()),
+      legistarAdapter(
+        {
+          client: 'sfgov',
+          bodyName: 'Board of Supervisors',
+          matterTypes: ['Ordinance', 'Resolution'],
+          summaryDocPattern: /legislative digest/i,
+          summaryLabel: 'City Attorney legislative digest',
+          textDocPattern: /leg ver|ordinance|resolution/i,
+        },
+        new Http(),
+      ),
   },
   {
     id: 'dc',

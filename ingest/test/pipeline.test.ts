@@ -30,21 +30,21 @@ describe('pipeline', () => {
       { memberExternalId: '2', memberName: 'Bo', vote: 'no' },
     ] });
     const a = adapter({ '1': decided, '2': bill('2') }, { '1': 'h1', '2': 'h2' });
-    const s1 = await runJurisdiction({ jurisdiction: 'seattle', cityName: 'Seattle', adapter: a, store, now: NOW, notify: false, log: quiet });
+    const s1 = await runJurisdiction({ jurisdiction: 'seattle', cityName: 'Seattle', adapter: a, store, now: NOW, notify: false, log: quiet, extract: null });
     expect(s1).toMatchObject({ listed: 2, changed: 2, upserted: 2, failed: 0 });
     expect(store.votes.get(store.bills.get('seattle:1')!.id)).toHaveLength(2);
     expect(store.runs.at(-1)).toMatchObject({ ok: true });
 
-    const s2 = await runJurisdiction({ jurisdiction: 'seattle', cityName: 'Seattle', adapter: a, store, now: NOW, notify: false, log: quiet });
+    const s2 = await runJurisdiction({ jurisdiction: 'seattle', cityName: 'Seattle', adapter: a, store, now: NOW, notify: false, log: quiet, extract: null });
     expect(s2).toMatchObject({ changed: 0, upserted: 0 });
     expect(a.detail).toHaveBeenCalledTimes(2);
   });
 
   it('does not add bills that died before first sight, but flags known ones', async () => {
     const store = new MemoryStore();
-    await runJurisdiction({ jurisdiction: 'sf', cityName: 'SF', adapter: adapter({ '5': bill('5') }, { '5': 'a' }), store, now: NOW, notify: false, log: quiet });
+    await runJurisdiction({ jurisdiction: 'sf', cityName: 'SF', adapter: adapter({ '5': bill('5') }, { '5': 'a' }), store, now: NOW, notify: false, log: quiet, extract: null });
     const a = adapter({ '5': bill('5', { dead: true }), '6': bill('6', { dead: true }) }, { '5': 'b', '6': 'x' });
-    await runJurisdiction({ jurisdiction: 'sf', cityName: 'SF', adapter: a, store, now: NOW, notify: false, log: quiet });
+    await runJurisdiction({ jurisdiction: 'sf', cityName: 'SF', adapter: a, store, now: NOW, notify: false, log: quiet, extract: null });
     expect(store.bills.get('sf:5')?.dead).toBe(true);
     expect(store.bills.has('sf:6')).toBe(false);
   });
@@ -60,7 +60,7 @@ describe('pipeline', () => {
       { B1: 'h', B2: 'h' },
       false,
     );
-    await runJurisdiction({ jurisdiction: 'dc', cityName: 'DC', adapter: a, store, now: NOW, notify: false, log: quiet });
+    await runJurisdiction({ jurisdiction: 'dc', cityName: 'DC', adapter: a, store, now: NOW, notify: false, log: quiet, extract: null });
     expect(store.members.get('dc:charles-allen')).toMatchObject({ name: 'Charles Allen', active: true });
     expect(store.members.get('dc:jamal-holtz')?.active).toBe(true);
     expect(store.members.get('dc:trayon-white')?.active).toBe(false);
@@ -74,7 +74,7 @@ describe('pipeline', () => {
 
     // First run: one fresh bill, one stale bill from the backfill.
     let a = adapter({ '1': bill('1'), '2': bill('2', { introducedOn: '2026-09-01' }) }, { '1': 'a', '2': 'a' });
-    await runJurisdiction({ jurisdiction: 'seattle', cityName: 'Seattle', adapter: a, store, now: NOW, notify: true, push, log: quiet });
+    await runJurisdiction({ jurisdiction: 'seattle', cityName: 'Seattle', adapter: a, store, now: NOW, notify: true, push, log: quiet, extract: null });
     expect(push).toHaveBeenCalledTimes(1);
     expect(push.mock.calls[0]![0]).toEqual([
       { to: 'ExponentPushToken[a]', title: 'New Seattle bill', body: 'Bill 1', data: { billId: store.bills.get('seattle:1')!.id } },
@@ -86,7 +86,7 @@ describe('pipeline', () => {
     store.userVotes.push({ userId: 'u1', billId: store.bills.get('seattle:1')!.id, beforeDecision: true });
     a = adapter({ '1': bill('1', { outcome: 'passed', decidedOn: '2026-12-21' }), '2': bill('2', { introducedOn: '2026-09-01' }) }, { '1': 'b', '2': 'a' });
     push.mockClear();
-    await runJurisdiction({ jurisdiction: 'seattle', cityName: 'Seattle', adapter: a, store, now: NOW, notify: true, push, log: quiet });
+    await runJurisdiction({ jurisdiction: 'seattle', cityName: 'Seattle', adapter: a, store, now: NOW, notify: true, push, log: quiet, extract: null });
     expect(push).toHaveBeenCalledTimes(1);
     expect(push.mock.calls[0]![0]).toEqual([
       { to: 'ExponentPushToken[a]', title: 'Council vote: passed', body: 'Bill 1 — see how you compare.', data: { billId: store.bills.get('seattle:1')!.id } },
@@ -94,7 +94,7 @@ describe('pipeline', () => {
 
     // Nothing pending afterwards.
     push.mockClear();
-    await runJurisdiction({ jurisdiction: 'seattle', cityName: 'Seattle', adapter: a, store, now: NOW, notify: true, push, log: quiet });
+    await runJurisdiction({ jurisdiction: 'seattle', cityName: 'Seattle', adapter: a, store, now: NOW, notify: true, push, log: quiet, extract: null });
     expect(push).not.toHaveBeenCalled();
   });
 
@@ -102,7 +102,38 @@ describe('pipeline', () => {
     const store = new MemoryStore();
     const hashes = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [String(i), 'h']));
     const a: SourceAdapter = { members: async () => null, listBills: async () => Object.keys(hashes).map((externalId) => ({ externalId, hash: 'h' })), bill: async () => { throw new Error('boom'); } };
-    await expect(runJurisdiction({ jurisdiction: 'sf', cityName: 'SF', adapter: a, store, now: NOW, notify: false, log: quiet })).rejects.toThrow('10 of 10');
+    await expect(runJurisdiction({ jurisdiction: 'sf', cityName: 'SF', adapter: a, store, now: NOW, notify: false, log: quiet, extract: null })).rejects.toThrow('10 of 10');
     expect(store.runs.at(-1)).toMatchObject({ ok: false });
+  });
+});
+
+describe('prepare (official summary, tags, text)', () => {
+  it('uses the source summary, tags by rules, and keeps the first readable text', async () => {
+    const { prepare } = await import('../src/pipeline.ts');
+    const b = bill('9', {
+      committees: ['Housing'],
+      officialSummary: { text: 'Would cap rent increases for tenants.', label: 'Council bill summary', url: 'https://x/9' },
+      textDocs: [{ label: 'Enrolled', url: 'https://x/enrolled.pdf' }, { label: 'Introduced', url: 'https://x/intro.pdf' }],
+    });
+    const extract = vi.fn(async (u: string) => (u.includes('enrolled') ? null : { text: 'SECTION 1. '.repeat(60) }));
+    const r = await prepare(b, extract, () => {});
+    expect(r.extras.officialSummary?.label).toBe('Council bill summary');
+    expect(r.extras.ruleSubjects).toContain('housing');
+    expect(r.text?.source).toBe('https://x/intro.pdf');
+  });
+
+  it('extracts the official summary from a summary document when the source has no text', async () => {
+    const { prepare } = await import('../src/pipeline.ts');
+    const b = bill('10', { summaryDoc: { label: 'City Attorney legislative digest', url: 'https://x/digest.pdf' } });
+    const r = await prepare(b, async () => ({ text: 'This ordinance would require the city to plant 500 street trees each year in neighborhoods with low canopy.' }), () => {});
+    expect(r.extras.officialSummary).toMatchObject({ label: 'City Attorney legislative digest', url: 'https://x/digest.pdf' });
+    expect(r.extras.ruleSubjects).toContain('environment');
+  });
+
+  it('re-processes every bill when the pipeline version changes', async () => {
+    const store = new MemoryStore();
+    const a = adapter({ '1': bill('1') }, { '1': 'h' });
+    await runJurisdiction({ jurisdiction: 'seattle', cityName: 'Seattle', adapter: a, store, now: NOW, notify: false, log: quiet, extract: null });
+    expect(store.bills.get('seattle:1')?.hash.startsWith('p2|')).toBe(true);
   });
 });

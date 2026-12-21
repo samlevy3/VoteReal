@@ -1,5 +1,13 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import type { AiSummary, EnrichCandidate, EnrichStore, PendingBatch } from './enrich.ts';
+import type { SubjectId } from './subjects.ts';
 import type { CouncilVote, NormalizedBill, NormalizedMember } from './types.ts';
+
+/** Extra fields the pipeline computes for a bill (tags, extracted text). */
+export interface BillExtras {
+  ruleSubjects: SubjectId[];
+  officialSummary: { text: string; label: string; url: string } | null;
+}
 
 export interface StoredBill {
   id: string;
@@ -25,7 +33,8 @@ export interface Store {
   ensureMembers(jurisdiction: string, members: { externalId: string; name: string }[], markActive: boolean): Promise<Map<string, string>>;
   /** Roster-less sources: mark exactly these members active (the latest roll call), others inactive. */
   setActiveMembers(jurisdiction: string, externalIds: string[]): Promise<void>;
-  upsertBill(jurisdiction: string, bill: NormalizedBill, hash: string): Promise<string>;
+  upsertBill(jurisdiction: string, bill: NormalizedBill, hash: string, extras?: BillExtras): Promise<string>;
+  saveBillText(billId: string, text: string, source: string): Promise<void>;
   replaceVotes(billId: string, votes: { memberId: string; vote: CouncilVote }[]): Promise<void>;
   pendingNotices(jurisdiction: string, kind: 'new' | 'decided'): Promise<PendingNotice[]>;
   markNotified(billIds: string[], kind: 'new' | 'decided'): Promise<void>;
@@ -44,7 +53,7 @@ function check<T>(res: { data: T | null; error: { message: string } | null }, wh
   return res.data as T;
 }
 
-export class SupabaseStore implements Store {
+export class SupabaseStore implements Store, EnrichStore {
   private db: SupabaseClient;
 
   constructor(url: string, secretKey: string) {
@@ -135,7 +144,7 @@ export class SupabaseStore implements Store {
     check(await this.db.from('members').update({ active: false }).eq('jurisdiction_id', j).not('external_id', 'in', list), 'setActiveMembers off');
   }
 
-  async upsertBill(j: string, b: NormalizedBill, hash: string) {
+  async upsertBill(j: string, b: NormalizedBill, hash: string, extras?: BillExtras) {
     const data = check(
       await this.db.from('bills').upsert(
         {
@@ -144,12 +153,98 @@ export class SupabaseStore implements Store {
           introduced_on: b.introducedOn, decided_on: b.outcome ? b.decidedOn ?? b.introducedOn : null,
           outcome: b.outcome, source_url: b.sourceUrl, documents: b.documents, sponsors: b.sponsors,
           withdrawn: !!b.dead && !b.outcome, source_hash: hash, updated_at: new Date().toISOString(),
+          committees: b.committees ?? [],
+          ...(extras
+            ? {
+                rule_subjects: extras.ruleSubjects,
+                official_summary: extras.officialSummary?.text ?? null,
+                official_summary_label: extras.officialSummary?.label ?? null,
+                official_summary_url: extras.officialSummary?.url ?? null,
+              }
+            : {}),
         },
         { onConflict: 'jurisdiction_id,external_id' },
       ).select('id').single(),
       'upsertBill',
     );
     return (data as unknown as { id: string }).id;
+  }
+
+  async saveBillText(billId: string, text: string, source: string) {
+    check(
+      await this.db.from('bill_texts').upsert({ bill_id: billId, text, source, updated_at: new Date().toISOString() }),
+      'saveBillText',
+    );
+  }
+
+  // ---- AI enrichment ----
+
+  async pendingBatches(): Promise<PendingBatch[]> {
+    const rows = check(await this.db.from('ai_batches').select('id, bill_ids, input_hashes').eq('status', 'submitted'), 'pendingBatches');
+    return rows.map((r) => ({ id: r.id, billIds: r.bill_ids, inputHashes: r.input_hashes }));
+  }
+
+  async recordBatch(id: string, billIds: string[], inputHashes: string[], model: string) {
+    check(await this.db.from('ai_batches').insert({ id, bill_ids: billIds, input_hashes: inputHashes, model }), 'recordBatch');
+  }
+
+  async finishBatch(id: string, status: 'done' | 'failed', error?: string) {
+    check(
+      await this.db.from('ai_batches').update({ status, error: error ?? null, finished_at: new Date().toISOString() }).eq('id', id),
+      'finishBatch',
+    );
+  }
+
+  async enrichCandidates(): Promise<EnrichCandidate[]> {
+    const juris = check(await this.db.from('jurisdictions').select('id, name, body_name'), 'jurisdictions');
+    const jmap = new Map(juris.map((j) => [j.id, j]));
+    const out: EnrichCandidate[] = [];
+    for (let from = 0; ; from += 500) {
+      const rows = check(
+        await this.db
+          .from('bills')
+          .select('id, jurisdiction_id, file_number, bill_type, title, official_title, committees, official_summary, ai_input_hash, bill_texts(text)')
+          .eq('withdrawn', false)
+          .order('id')
+          .range(from, from + 499),
+        'enrichCandidates',
+      );
+      for (const r of rows) {
+        const j = jmap.get(r.jurisdiction_id);
+        const bt = Array.isArray(r.bill_texts) ? r.bill_texts[0] : r.bill_texts;
+        out.push({
+          id: r.id,
+          jurisdictionName: j?.name ?? r.jurisdiction_id,
+          bodyName: j?.body_name ?? 'council',
+          fileNumber: r.file_number,
+          billType: r.bill_type,
+          title: r.title,
+          officialTitle: r.official_title,
+          committees: r.committees ?? [],
+          officialSummary: r.official_summary,
+          text: bt?.text ?? null,
+          aiInputHash: r.ai_input_hash,
+        });
+      }
+      if (rows.length < 500) break;
+    }
+    return out;
+  }
+
+  async saveAi(billId: string, r: { summary: AiSummary | null; subjects: SubjectId[]; model: string; inputHash: string }) {
+    check(
+      await this.db
+        .from('bills')
+        .update({
+          ai_summary: r.summary,
+          ai_subjects: r.subjects,
+          ai_model: r.model,
+          ai_generated_at: new Date().toISOString(),
+          ai_input_hash: r.inputHash,
+        })
+        .eq('id', billId),
+      'saveAi',
+    );
   }
 
   async replaceVotes(billId: string, votes: { memberId: string; vote: CouncilVote }[]) {

@@ -1,6 +1,6 @@
 // DC Council LIMS public API adapter.
 // Base: https://lims.dccouncil.gov/api/v2/PublicData/  (requires an API key in the Authorization header;
-// request one from the DC Council). Field names follow Open States' DC scraper.
+// request one from the DC Council). Field names verified against live LegislationDetails responses.
 import { Http } from './http.ts';
 import { isCeremonial, nameSlug, normalizeVote, toDate } from './normalize.ts';
 import type { BillListing, NormalizedBill, NormalizedMember, SourceAdapter } from './types.ts';
@@ -26,22 +26,61 @@ interface LimsVote {
 interface LimsAction {
   action: string;
   actionDate: string; // ISO
+  attachmentType?: string | null;
   attachment: string | null;
-  voteDetails: { voteResult: string | null; votes: LimsVote[] } | null;
+  voteDetails: { voteType?: string; voteResult: string | null; votes: LimsVote[] } | null;
 }
 interface LimsDetails {
-  introducers?: { memberName: string }[];
+  subCategory?: string | null; // "Permanent Bill" | "Emergency Bill" | "Temporary Bill"
+  introductionDate?: string | null;
+  introducers?: { memberName: string }[] | null;
   coIntroducers?: { memberName: string }[] | null;
   coSponsors?: { memberName: string }[] | null;
+  committeesReferredTo?: string[] | null;
+  committeeReReferral?: { committeeName?: string[] | null }[] | null;
+  status?: string | null;
+  legislationDocument?: string | null; // introduced text (PDF)
+  additionalInformation?: string | null; // "BILL SUMMARY - As introduced, Bill 26-90 would ..."
+  committeeMarkup?: { committeePrint?: string | null; committeeReport?: string | null; committeeActionDate?: string | null }[] | null;
   actions?: LimsAction[] | null;
+  withdrawnDate?: string | null;
 }
 
 const PASSED = /approved|passed|adopted|enacted/i;
 const DEAD = /withdrawn|disapproved|tabled/i;
+/** The bill's own decisive vote. Amendments, motions and first readings also carry roll calls in LIMS. */
+const FINAL = /final (reading|vote|passage)/i;
+const NOT_DECISIVE = /amendment|motion|first reading|not considered|reconsider|table/i;
 
 /** DC council periods are two years; Period 1 began in 1975. */
 export function councilPeriod(d: Date): number {
   return Math.floor((d.getUTCFullYear() - 1975) / 2) + 1;
+}
+
+/** "Public Hearing on B26-0090 View Public Hearing Record" -> "Public Hearing on B26-0090"; "Final Reading, CC " -> "Final Reading" */
+export function cleanStatus(s: string): string {
+  return s.replace(/\s+View\b.*$/i, '').replace(/,\s*CC\s*$/i, '').trim();
+}
+
+/** "BILL SUMMARY - As introduced, Bill 26-90 would ..." -> "As introduced, Bill 26-90 would ..." */
+export function cleanSummary(s: string | null | undefined): string | null {
+  const t = (s ?? '').replace(/^\s*bill summary\s*[-–:]\s*/i, '').replace(/\s+/g, ' ').trim();
+  return t.length >= 40 ? t : null;
+}
+
+/** "Mendelson, Phil" -> "Phil Mendelson" */
+const firstLast = (n: string) =>
+  (/^[^,]+,\s*[^,]+$/.test(n) && !/,\s*(jr|sr|ii|iii)\.?$/i.test(n) ? n.split(/,\s*/).reverse().join(' ') : n).trim();
+
+/** Pick the decisive vote among actions. Exported for tests. */
+export function pickFinalAction(actions: LimsAction[], subCategory?: string | null): LimsAction | undefined {
+  const voted = actions.filter((a) => a.voteDetails?.voteResult);
+  const byDate = (a: LimsAction, b: LimsAction) => a.actionDate.localeCompare(b.actionDate);
+  const finals = voted.filter((a) => FINAL.test(a.action)).sort(byDate);
+  if (finals.length) return finals.at(-1);
+  // Emergency measures pass in a single vote that may not be labeled "Final Reading".
+  if (/emergency/i.test(subCategory ?? '')) return voted.filter((a) => !NOT_DECISIVE.test(a.action)).sort(byDate).at(-1);
+  return undefined;
 }
 
 export function dcLimsAdapter(opts: { apiKey: string; now?: () => Date }, http = new Http()): SourceAdapter {
@@ -50,7 +89,7 @@ export function dcLimsAdapter(opts: { apiKey: string; now?: () => Date }, http =
   const listings = new Map<string, LimsListing>();
 
   return {
-    // LIMS has no simple roster endpoint we rely on; members are created from roll calls.
+    // LIMS has no simple roster endpoint we rely on; members come from roll calls.
     async members(): Promise<NormalizedMember[] | null> {
       return null;
     },
@@ -84,49 +123,73 @@ export function dcLimsAdapter(opts: { apiKey: string; now?: () => Date }, http =
       const history = leg?.legislationHistory ?? [];
       const introduced = history.find((h) => /introduced/i.test(h.actionDescription)) ?? history[0];
       const lastAction = latest(history);
+      const actions = details?.actions ?? [];
+      const final = pickFinalAction(actions, details?.subCategory);
+      const sourceUrl = `https://lims.dccouncil.gov/Legislation/${number}`;
 
-      const final = [...(details?.actions ?? [])]
-        .filter((a) => a.voteDetails?.voteResult && !/first/i.test(a.action))
-        .sort((a, b) => a.actionDate.localeCompare(b.actionDate))
-        .at(-1);
-
-      const docs = history
+      const abs = (u: string) => (u.startsWith('http') ? u : `https://lims.dccouncil.gov/${u.replace(/^\//, '')}`);
+      const historyDocs = history
         .filter((h) => h.downloadURL && h.downloadURL.includes('download'))
-        .map((h) => ({
-          label: h.actionDescription,
-          url: h.downloadURL!.startsWith('http') ? h.downloadURL! : `https://lims.dccouncil.gov/${h.downloadURL!.replace(/^\//, '')}`,
-        }));
+        .map((h) => ({ label: h.actionDescription, url: abs(h.downloadURL!) }));
+      const intro = details?.legislationDocument ? [{ label: 'Introduced bill text', url: details.legislationDocument }] : [];
+      const reports = (details?.committeeMarkup ?? [])
+        .filter((m) => m.committeeReport)
+        .map((m) => ({ label: 'Committee report', url: m.committeeReport! }));
 
+      // Latest version of the text first: enrolled > engrossed > committee print > introduced.
+      const versioned = (kind: RegExp) =>
+        actions
+          .filter((a) => a.attachment && kind.test(`${a.attachmentType ?? ''} ${a.attachment}`))
+          .map((a) => ({ label: a.action.trim(), url: a.attachment! }));
+      const prints = (details?.committeeMarkup ?? [])
+        .filter((m) => m.committeePrint)
+        .map((m) => ({ label: 'Committee print', url: m.committeePrint! }));
+      const textDocs = [
+        ...versioned(/enrollment|enrolled/i).reverse(),
+        ...versioned(/engrossment|engrossed/i).reverse(),
+        ...prints.reverse(),
+        ...intro,
+      ];
+
+      const committees = [
+        ...(details?.committeesReferredTo ?? []),
+        ...(details?.committeeReReferral ?? []).flatMap((r) => r.committeeName ?? []),
+      ].map((c) => c.trim());
+
+      const summary = cleanSummary(details?.additionalInformation);
       const title = (leg?.title ?? number).trim();
       return {
         externalId: number,
         fileNumber: number,
         title,
         officialTitle: title,
-        billType: 'Bill',
-        status: lastAction ? cleanStatus(lastAction.actionDescription) : null,
-        introducedOn: introduced ? toDate(introduced.actionDate) : null,
+        billType: details?.subCategory ?? 'Bill',
+        status: lastAction ? cleanStatus(lastAction.actionDescription) : (details?.status ?? null),
+        introducedOn: toDate(details?.introductionDate) ?? (introduced ? toDate(introduced.actionDate) : null),
         decidedOn: final ? toDate(final.actionDate) : null,
         outcome: final ? (PASSED.test(final.voteDetails!.voteResult!) ? 'passed' : 'failed') : null,
-        sourceUrl: `https://lims.dccouncil.gov/Legislation/${number}`,
-        documents: docs,
-        sponsors: [...(details?.introducers ?? []), ...(details?.coIntroducers ?? []), ...(details?.coSponsors ?? [])].map(
-          (p) => p.memberName,
+        sourceUrl,
+        documents: dedupe([...intro, ...historyDocs, ...reports]),
+        sponsors: [...(details?.introducers ?? []), ...(details?.coIntroducers ?? []), ...(details?.coSponsors ?? [])].map((p) =>
+          firstLast(p.memberName),
         ),
         votes: (final?.voteDetails?.votes ?? []).map((v) => ({
           memberExternalId: nameSlug(v.councilMember),
           memberName: v.councilMember.trim(),
           vote: normalizeVote(v.vote === 'Recused' ? 'abstain' : v.vote === 'Present' ? 'other' : v.vote),
         })),
-        dead: !final && !!lastAction && DEAD.test(lastAction.actionDescription),
+        dead: !final && (!!details?.withdrawnDate || (!!lastAction && DEAD.test(lastAction.actionDescription))),
+        committees: [...new Set(committees)],
+        officialSummary: summary ? { text: summary, label: 'Council bill summary', url: sourceUrl } : null,
+        textDocs: dedupe([...textDocs, ...reports]).slice(0, 3),
       } satisfies NormalizedBill;
     },
   };
 }
 
-/** "Public Hearing on B26-0090 View Public Hearing Record" -> "Public Hearing on B26-0090"; "Final Reading, CC " -> "Final Reading" */
-export function cleanStatus(s: string): string {
-  return s.replace(/\s+View\b.*$/i, '').replace(/,\s*CC\s*$/i, '').trim();
+function dedupe<T extends { url: string }>(xs: T[]): T[] {
+  const seen = new Set<string>();
+  return xs.filter((x) => (seen.has(x.url) ? false : (seen.add(x.url), true)));
 }
 
 function latest(h: LimsHistory[]): LimsHistory | undefined {

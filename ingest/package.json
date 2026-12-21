@@ -14,7 +14,10 @@
     "inspect-dc-actions": "tsx src/inspect-dc-actions.ts"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.121.0"
+    "@anthropic-ai/sdk": "^1.23.0",
+    "@supabase/supabase-js": "^2.121.0",
+    "mammoth": "^1.13.1",
+    "unpdf": "^3.1.0"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.4",

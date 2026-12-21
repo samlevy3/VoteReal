@@ -112,6 +112,22 @@ describe('schema', () => {
     await as(U1, `update user_votes set vote = true where bill_id = 'bbbbbbbb-0000-0000-0000-000000000002'`);
   });
 
+  it('prefers AI subjects over rule subjects and keeps bill text private', async () => {
+    await db.exec(`update bills set rule_subjects = '{housing}' where id = 'bbbbbbbb-0000-0000-0000-000000000002'`);
+    let r = await as(null, `select subjects, subjects_source from bills where id = 'bbbbbbbb-0000-0000-0000-000000000002'`);
+    expect(r.rows[0]).toEqual({ subjects: ['housing'], subjects_source: 'rules' });
+    await db.exec(`update bills set ai_subjects = '{transportation,environment}' where id = 'bbbbbbbb-0000-0000-0000-000000000002'`);
+    r = await as(null, `select subjects, subjects_source from bills where id = 'bbbbbbbb-0000-0000-0000-000000000002'`);
+    expect(r.rows[0]).toEqual({ subjects: ['transportation', 'environment'], subjects_source: 'ai' });
+    r = await as(null, `select count(*)::int n from bills where subjects && '{environment}'`);
+    expect(r.rows[0]).toEqual({ n: 1 });
+
+    expect((await as(null, 'select count(*)::int n from subjects')).rows[0]).toEqual({ n: 15 });
+    await db.exec(`insert into bill_texts (bill_id, text) values ('bbbbbbbb-0000-0000-0000-000000000002', 'SECTION 1')`);
+    await expect(as(U1, 'select * from bill_texts')).rejects.toThrow(/permission denied/);
+    await expect(as(null, 'select * from ai_batches')).rejects.toThrow(/permission denied/);
+  });
+
   it('computes alignment from yes/no council votes only', async () => {
     const r = await as(U1, `select name, agreed::int, compared::int from my_alignment('seattle')`);
     // Bill 1 passed: user yes; Alex yes (agree), Bo no (disagree).

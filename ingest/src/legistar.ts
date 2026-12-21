@@ -15,6 +15,12 @@ export interface LegistarConfig {
   typeLabels?: Record<string, string>;
   /** Optional API token (some Legistar clients require one; Seattle and SF don't). */
   token?: string;
+  /** Attachment name of the city's own plain-language summary (e.g. SF "Legislative Digest"). */
+  summaryDocPattern?: RegExp;
+  /** Label to show for that summary. */
+  summaryLabel?: string;
+  /** Attachment names that hold the bill text itself. */
+  textDocPattern?: RegExp;
 }
 
 // Subset of Legistar fields we use.
@@ -28,6 +34,7 @@ interface Matter {
   MatterStatusName: string | null;
   MatterIntroDate: string | null;
   MatterLastModifiedUtc: string;
+  MatterBodyName?: string | null;
 }
 interface MatterHistory {
   MatterHistoryId: number;
@@ -70,6 +77,7 @@ interface Person {
   PersonWWW: string | null;
 }
 
+const NOT_COMMITTEE = /mayor|clerk|executive|attorney|department|office of/i;
 const FINAL_ACTION = /pass|adopt|approv|fail|defeat|reject|denied/i;
 const NOT_FINAL = /first reading|amend|continu|refer|reconsider|table|substitut|veto/i;
 const DEAD_STATUS = /withdrawn|filed|tabled|killed|died|vetoed|expired/i;
@@ -154,6 +162,14 @@ export function legistarAdapter(cfg: LegistarConfig, http = new Http()): SourceA
 
       const official = (m.MatterTitle ?? m.MatterName ?? m.MatterFile ?? '').trim();
       const status = m.MatterStatusName;
+      const visible = attachments.filter((a) => a.MatterAttachmentHyperlink && a.MatterAttachmentShowOnInternetPage !== false);
+      const body = cfg.bodyName.toLowerCase();
+      const committees = [
+        ...histories.map((h) => h.MatterHistoryActionBodyName ?? ''),
+        m.MatterBodyName ?? '',
+      ].filter((c) => c && !c.toLowerCase().includes(body) && !NOT_COMMITTEE.test(c));
+      const summaryAttachment = cfg.summaryDocPattern ? visible.find((a) => cfg.summaryDocPattern!.test(a.MatterAttachmentName)) : undefined;
+      const textAttachments = visible.filter((a) => (cfg.textDocPattern ?? /ordinance|resolution|legislation|bill text/i).test(a.MatterAttachmentName));
       return {
         externalId: String(m.MatterId),
         fileNumber: m.MatterFile ?? String(m.MatterId),
@@ -165,9 +181,12 @@ export function legistarAdapter(cfg: LegistarConfig, http = new Http()): SourceA
         decidedOn: final ? toDate(final.MatterHistoryActionDate) : null,
         outcome: final ? (final.MatterHistoryPassedFlag === 1 ? 'passed' : 'failed') : null,
         sourceUrl: `${web}/LegislationDetail.aspx?ID=${m.MatterId}&GUID=${m.MatterGuid}`,
-        documents: attachments
-          .filter((a) => a.MatterAttachmentHyperlink && a.MatterAttachmentShowOnInternetPage !== false)
-          .map((a) => ({ label: a.MatterAttachmentName, url: a.MatterAttachmentHyperlink })),
+        documents: visible.map((a) => ({ label: a.MatterAttachmentName, url: a.MatterAttachmentHyperlink })),
+        committees: [...new Set(committees)],
+        summaryDoc: summaryAttachment
+          ? { label: cfg.summaryLabel ?? summaryAttachment.MatterAttachmentName, url: summaryAttachment.MatterAttachmentHyperlink }
+          : null,
+        textDocs: [...textAttachments].reverse().map((a) => ({ label: a.MatterAttachmentName, url: a.MatterAttachmentHyperlink })).slice(0, 2),
         sponsors: [...sponsors]
           .sort((a, b) => (a.MatterSponsorSequence ?? 0) - (b.MatterSponsorSequence ?? 0))
           .map((s) => s.MatterSponsorName),
