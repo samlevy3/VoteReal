@@ -2,13 +2,14 @@ import { assignSeats, fetchDistricts, type DistrictConfig, type DistrictRow } fr
 import { excerpt, extractDocument, type Extracted } from './documents.ts';
 import { Http } from './http.ts';
 import { sendPush, type PushMessage, type PushResult } from './push.ts';
+import { familyOf, type VersionPattern } from './families.ts';
 import { isRoutine } from './routine.ts';
 import type { BillExtras, JurisdictionMeta, Store } from './store.ts';
 import { tagByRules } from './subjects.ts';
 import type { NormalizedBill, SourceAdapter } from './types.ts';
 
 /** Bump to force every bill to be re-fetched and re-processed on the next run. */
-export const PIPELINE_VERSION = 'p3';
+export const PIPELINE_VERSION = 'p4';
 
 export interface RunOptions {
   jurisdiction: string;
@@ -33,6 +34,7 @@ export interface RunOptions {
   /** Override how district boundaries are loaded (tests). */
   loadDistricts?: (cfg: DistrictConfig) => Promise<DistrictRow[]>;
   routinePatterns?: RegExp[];
+  versionPatterns?: VersionPattern[];
   /** e.g. "councilmember", "supervisor" (used in notifications). */
   memberNoun?: string;
 }
@@ -91,7 +93,7 @@ export async function runJurisdiction(o: RunOptions): Promise<RunSummary> {
           bill.votes.map((v) => ({ externalId: v.memberExternalId, name: v.memberName })),
           false, // active flags are set from the newest roll call below (or from the roster)
         );
-        const { extras, text } = await prepare(bill, o.extract === undefined ? (u) => extractDocument(u) : o.extract, log, o.routinePatterns);
+        const { extras, text } = await prepare(bill, o.extract === undefined ? (u) => extractDocument(u) : o.extract, log, o.routinePatterns, o.versionPatterns);
         const billId = await o.store.upsertBill(o.jurisdiction, bill, l.hash, extras);
         if (text) await o.store.saveBillText(billId, text.text, text.source);
         await o.store.replaceVotes(
@@ -157,6 +159,7 @@ export async function prepare(
   extract: ((url: string) => Promise<Extracted | null>) | null,
   log: (m: string) => void,
   routinePatterns: RegExp[] = [],
+  versionPatterns: VersionPattern[] = [],
 ): Promise<{ extras: BillExtras; text: { text: string; source: string } | null }> {
   let officialSummary = bill.officialSummary ?? null;
   const tryExtract = async (url: string) => {
@@ -190,7 +193,8 @@ export async function prepare(
     officialSummary: officialSummary?.text,
   });
   const routineRule = isRoutine(`${bill.title} ${bill.officialTitle}`, routinePatterns);
-  return { extras: { ruleSubjects, officialSummary, routineRule }, text };
+  const { familyKey, versionRank } = familyOf(bill.title, versionPatterns);
+  return { extras: { ruleSubjects, officialSummary, routineRule, familyKey, versionRank }, text };
 }
 
 /** Assign district / at-large seats to the current members. Failures here never fail the run. */

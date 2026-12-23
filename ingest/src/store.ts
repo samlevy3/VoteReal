@@ -9,6 +9,8 @@ export interface BillExtras {
   ruleSubjects: SubjectId[];
   officialSummary: { text: string; label: string; url: string } | null;
   routineRule?: boolean;
+  familyKey?: string | null;
+  versionRank?: number;
 }
 
 export interface JurisdictionMeta {
@@ -210,6 +212,8 @@ export class SupabaseStore implements Store, EnrichStore {
                 official_summary_label: extras.officialSummary?.label ?? null,
                 official_summary_url: extras.officialSummary?.url ?? null,
                 routine_rule: extras.routineRule ?? false,
+                family_key: extras.familyKey ?? null,
+                version_rank: extras.versionRank ?? 0,
               }
             : {}),
         },

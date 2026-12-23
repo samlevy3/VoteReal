@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { runJurisdiction } from '../src/pipeline.ts';
+import { PIPELINE_VERSION, runJurisdiction } from '../src/pipeline.ts';
 import type { NormalizedBill, SourceAdapter } from '../src/types.ts';
 import { MemoryStore } from './helpers.ts';
 
@@ -161,7 +161,7 @@ describe('prepare (official summary, tags, text)', () => {
     const store = new MemoryStore();
     const a = adapter({ '1': bill('1') }, { '1': 'h' });
     await runJurisdiction({ jurisdiction: 'seattle', cityName: 'Seattle', adapter: a, store, now: NOW, notify: false, log: quiet, extract: null });
-    expect(store.bills.get('seattle:1')?.hash.startsWith('p3|')).toBe(true);
+    expect(store.bills.get('seattle:1')?.hash.startsWith(`${PIPELINE_VERSION}|`)).toBe(true);
   });
 });
 

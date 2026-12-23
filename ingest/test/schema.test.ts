@@ -164,6 +164,21 @@ describe('schema', () => {
     expect(await titles(`select title from bill_feed('dc')`)).toContain('Street naming'); // AI overrides the rule
   });
 
+  it('shows one bill per family and hides the family once any version is voted on', async () => {
+    await db.exec(`
+      insert into bills (id, jurisdiction_id, external_id, file_number, title, official_title, bill_type, source_url, introduced_on, family_key, version_rank) values
+        ('eeeeeeee-0000-0000-0000-000000000001', 'sf', 'G1', 'E1', 'Porch Emergency', 't', 'Bill', 'https://x', current_date - 2, 'porch', 1),
+        ('eeeeeeee-0000-0000-0000-000000000002', 'sf', 'G2', 'E2', 'Porch Temporary', 't', 'Bill', 'https://x', current_date - 2, 'porch', 2),
+        ('eeeeeeee-0000-0000-0000-000000000003', 'sf', 'G3', 'E3', 'Porch', 't', 'Bill', 'https://x', current_date - 9, 'porch', 0),
+        ('eeeeeeee-0000-0000-0000-000000000004', 'sf', 'G4', 'E4', 'Solo', 't', 'Bill', 'https://x', current_date - 2, null, 0);
+    `);
+    const titles = async (u: string) => (await as(u, `select title from bill_feed('sf')`)).rows.map((r: any) => r.title).sort();
+    expect(await titles(U1)).toEqual(['Porch', 'Solo']);
+    await as(U1, `insert into user_votes (bill_id, vote) values ('eeeeeeee-0000-0000-0000-000000000002', true)`);
+    expect(await titles(U1)).toEqual(['Solo']);
+    expect(await titles(U2)).toEqual(['Porch', 'Solo']);
+  });
+
   it('reports contested alignment separately and by subject', async () => {
     await db.exec(`update bills set no_count = 1, yes_count = 1, rule_subjects = '{housing}' where id = 'bbbbbbbb-0000-0000-0000-000000000001'`);
     const r = await as(U1, `select name, agreed::int, compared::int, contested_agreed::int ca, contested_compared::int cc from my_alignment('seattle') order by name`);

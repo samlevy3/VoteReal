@@ -19,6 +19,8 @@ import type { Bill, Community } from '@/lib/types';
 type Reveal = { bill: Bill; vote: boolean; detail: BillDetail | null; community?: Community };
 
 const SPLIT = '__contested';
+/** Bills per round: a short, finishable set instead of the whole backlog. */
+const ROUND = 10;
 
 export default function VoteScreen() {
   const { city, session } = useSession();
@@ -30,7 +32,12 @@ export default function VoteScreen() {
     () => (cityId ? fetchFeed(cityId, { subject, contestedOnly: filter === SPLIT, includeRoutine }) : Promise.resolve([])),
     `${cityId ?? ''}|${filter ?? ''}|${includeRoutine}`,
   );
+  const feedKey = `${cityId ?? ''}|${filter ?? ''}|${includeRoutine}`;
   const [skipped, setSkipped] = useState<string[]>([]);
+  // Progress through the current round; resets when the city or filters change.
+  const [round, setRound] = useState({ key: feedKey, handled: 0, end: ROUND });
+  const r = round.key === feedKey ? round : { key: feedKey, handled: 0, end: ROUND };
+  const advance = () => setRound({ ...r, handled: r.handled + 1 });
   const [busy, setBusy] = useState(false);
   const [reveal, setReveal] = useState<Reveal | null>(null);
   const askedPush = useRef(false);
@@ -41,6 +48,9 @@ export default function VoteScreen() {
     return [...list.filter((b) => !skipped.includes(b.id)), ...list.filter((b) => skipped.includes(b.id))];
   }, [feed.data, skipped]);
   const current = deck[0];
+  const inRound = r.handled - (r.end - ROUND);
+  const roundTotal = Math.min(ROUND, inRound + deck.length);
+  const roundDone = !!current && r.handled >= r.end;
 
   async function vote(value: boolean) {
     if (!current) return;
@@ -52,6 +62,7 @@ export default function VoteScreen() {
         fetchCommunity([current.id]).then((m) => m.get(current.id)).catch(() => undefined),
       ]);
       setReveal({ bill: current, vote: value, detail, community });
+      advance();
       feed.setData((d) => d?.filter((b) => b.id !== current.id));
       // First vote on an upcoming bill is the natural moment to offer notifications.
       if (!current.outcome && !askedPush.current && session) {
@@ -96,6 +107,17 @@ export default function VoteScreen() {
         <RevealPanel reveal={reveal} bodyName={city?.body_name ?? 'council'} onNext={() => setReveal(null)} />
       ) : feed.data === undefined ? (
         <Loading />
+      ) : roundDone ? (
+        <Empty
+          title={`That's ${ROUND}. Nice work.`}
+          body={`Your matches with the ${city?.body_name ?? 'council'} are updated. ${deck.length} more ${deck.length === 1 ? 'bill is' : 'bills are'} waiting whenever you want them.`}>
+          <Button label="See your matches" onPress={() => router.navigate('/council')} />
+          <Button
+            label={`Keep going (${Math.min(ROUND, deck.length)} more)`}
+            variant="secondary"
+            onPress={() => setRound({ ...r, end: r.handled + ROUND })}
+          />
+        </Empty>
       ) : !current ? (
         <Empty
           title={filter ? 'Nothing left here' : "You're all caught up"}
@@ -109,7 +131,7 @@ export default function VoteScreen() {
       ) : (
         <>
           <ThemedText type="small" themeColor="textSecondary">
-            {deck.length} {deck.length === 1 ? 'bill' : 'bills'} to vote on
+            Bill {inRound + 1} of {roundTotal}
             {current.outcome ? ' · already decided, the result is hidden until you vote' : ''}
           </ThemedText>
           <BillCard bill={current} />
@@ -117,7 +139,10 @@ export default function VoteScreen() {
             <Button label="No" variant="no" style={{ flex: 1 }} onPress={() => vote(false)} disabled={busy} accessibilityLabel="Vote no" />
             <Button label="Yes" variant="yes" style={{ flex: 1 }} onPress={() => vote(true)} disabled={busy} accessibilityLabel="Vote yes" />
           </View>
-          <Button label="Skip for now" variant="ghost" onPress={() => setSkipped((s) => [...s.filter((x) => x !== current.id), current.id])} disabled={busy} />
+          <Button label="Skip for now" variant="ghost" onPress={() => {
+              setSkipped((s) => [...s.filter((x) => x !== current.id), current.id]);
+              advance();
+            }} disabled={busy} />
           <Button
             label={includeRoutine ? 'Hide routine items (renamings, deadline extensions…)' : 'Show routine items too'}
             variant="ghost"

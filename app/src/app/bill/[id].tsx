@@ -1,6 +1,6 @@
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Alert, RefreshControl, StyleSheet, View } from 'react-native';
+import { Alert, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BillCard } from '@/components/bill-card';
@@ -11,7 +11,7 @@ import { agreement, RollCall } from '@/components/roll-call';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, ErrorNote, formatDate, Loading, Screen, SectionLabel } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
-import { castVote, fetchBill, fetchCommunity, useLoad, withdrawVote } from '@/lib/data';
+import { castVote, fetchBill, fetchCommunity, fetchVersions, useLoad, withdrawVote } from '@/lib/data';
 import { useSession } from '@/lib/session';
 
 export default function BillScreen() {
@@ -19,7 +19,8 @@ export default function BillScreen() {
   const { jurisdictions } = useSession();
   const detail = useLoad(async () => {
     const [d, community] = await Promise.all([fetchBill(id), fetchCommunity([id]).catch(() => new Map())]);
-    return { ...d, community: community.get(id) };
+    const versions = await fetchVersions(d.bill).catch(() => []);
+    return { ...d, community: community.get(id), versions };
   }, id);
   const [busy, setBusy] = useState(false);
 
@@ -32,7 +33,7 @@ export default function BillScreen() {
   }
   if (!detail.data) return <Loading />;
 
-  const { bill, councilVotes, myVote, community } = detail.data;
+  const { bill, councilVotes, myVote, community, versions } = detail.data;
   const city = jurisdictions.find((j) => j.id === bill.jurisdiction_id);
   const body = city?.body_name ?? 'council';
   const decided = bill.outcome !== null;
@@ -102,6 +103,30 @@ export default function BillScreen() {
             {bill.contested ? ' · split vote' : ''} · {formatDate(bill.decided_on)}
           </SectionLabel>
           <RollCall rows={councilVotes} myVote={myVote.vote} />
+        </>
+      ) : null}
+
+      {versions.length ? (
+        <>
+          <SectionLabel>Other versions of this bill</SectionLabel>
+          <Card>
+            <ThemedText type="small" themeColor="textSecondary">
+              The {body} filed this policy as more than one bill (for example an emergency version that takes effect right
+              away and a permanent one). Your vote here counts for this version.
+            </ThemedText>
+            {versions.map((v) => (
+              <Pressable
+                key={v.id}
+                accessibilityRole="link"
+                onPress={() => router.push({ pathname: '/bill/[id]', params: { id: v.id } })}>
+                <ThemedText type="linkPrimary">
+                  {v.file_number} · {v.title}
+                  {/* Results stay hidden until you've voted, so a sibling's outcome isn't a spoiler. */}
+                  {canSeeResult && v.outcome ? ` · ${v.outcome === 'passed' ? 'passed' : 'failed'}` : ''}
+                </ThemedText>
+              </Pressable>
+            ))}
+          </Card>
         </>
       ) : null}
 

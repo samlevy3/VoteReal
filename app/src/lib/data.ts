@@ -7,7 +7,7 @@ import type { Alignment, Bill, Community, CouncilVoteRow, District, Member, Subj
 const BILL_COLUMNS =
   'id, jurisdiction_id, file_number, title, official_title, bill_type, status, introduced_on, decided_on, outcome, source_url, documents, sponsors, ' +
   'subjects, official_summary, official_summary_label, official_summary_url, ai_summary, ' +
-  'contested, yes_count, no_count, routine, next_vote_on, next_vote_label';
+  'contested, yes_count, no_count, routine, next_vote_on, next_vote_label, family_key, version_rank';
 
 function unwrap<T>({ data, error }: { data: unknown; error: { message: string } | null }): T {
   if (error) throw new Error(error.message);
@@ -52,6 +52,19 @@ export async function fetchBill(id: string): Promise<BillDetail> {
   ]);
   councilVotes.sort((a, b) => a.members.name.localeCompare(b.members.name));
   return { bill, councilVotes, myVote: mine };
+}
+
+/** Other bills carrying the same policy (DC emergency / temporary / permanent versions). */
+export async function fetchVersions(bill: Bill): Promise<Bill[]> {
+  if (!bill.family_key) return [];
+  return supabase
+    .from('bills')
+    .select(BILL_COLUMNS)
+    .eq('jurisdiction_id', bill.jurisdiction_id)
+    .eq('family_key', bill.family_key)
+    .neq('id', bill.id)
+    .order('version_rank')
+    .then(unwrap<Bill[]>);
 }
 
 export interface HistoryItem extends UserVote {

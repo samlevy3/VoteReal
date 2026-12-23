@@ -48,6 +48,7 @@ for (const city of CITIES.filter((c) => wanted.length === 0 || wanted.includes(c
       },
       districts: city.districts,
       routinePatterns: city.routinePatterns,
+      versionPatterns: city.versionPatterns,
       adapter: city.adapter(),
       store,
       backfillDays: backfill,

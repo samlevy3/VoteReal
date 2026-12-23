@@ -56,6 +56,9 @@ export interface Bill {
   official_summary_label: string | null;
   official_summary_url: string | null;
   ai_summary: AiSummary | null;
+  /** Same policy filed as several bills (e.g. DC emergency/temporary/permanent) shares a key. */
+  family_key: string | null;
+  version_rank: number;
 }
 
 export interface Member {

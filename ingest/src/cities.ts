@@ -1,6 +1,7 @@
 // Every city is defined here. Adding a city = one entry (see README, "Adding a city").
 // The ingest job syncs these settings into the database (jurisdictions, districts), so no
 // schema change is needed for a new city.
+import { DC_VERSIONS, type VersionPattern } from './families.ts';
 import { dcLimsAdapter } from './dclims.ts';
 import type { DistrictConfig } from './districts.ts';
 import { Http } from './http.ts';
@@ -29,6 +30,8 @@ export interface City {
   districts?: DistrictConfig;
   /** Extra title patterns that mark routine items in this city. */
   routinePatterns?: RegExp[];
+  /** Title patterns for versions of the same policy filed as separate bills (see families.ts). */
+  versionPatterns?: VersionPattern[];
 }
 
 const arcgisGeoJson = (layerUrl: string, outFields: string) =>
@@ -79,6 +82,7 @@ export const CITIES: City[] = [
     sourceUrl: 'https://lims.dccouncil.gov',
     contactUrl: 'https://dccouncil.gov/councilmembers/',
     sortOrder: 2,
+    versionPatterns: DC_VERSIONS,
     requires: ['DC_LIMS_API_KEY'],
     adapter: () => dcLimsAdapter({ apiKey: process.env.DC_LIMS_API_KEY! }, new Http({ minIntervalMs: 300 })),
     districts: {
