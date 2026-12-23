@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Alert, Platform, StyleSheet, Switch, TextInput, View } from 'react-native';
 
 import { CityPicker } from '@/components/city-picker';
+import { SaveWithGoogle } from '@/components/google-account';
 import { ExternalLink } from '@/components/external-link';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Screen, SectionLabel } from '@/components/ui';
@@ -9,6 +10,7 @@ import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { registerForPush } from '@/lib/notifications';
 import { useSession } from '@/lib/session';
+import { confirmAction, googleAuthEnabled } from '@/lib/google';
 import { emailAuthEnabled } from '@/lib/supabase';
 
 export default function SettingsScreen() {
@@ -54,10 +56,13 @@ export default function SettingsScreen() {
       ) : null}
 
       <SectionLabel>Account</SectionLabel>
+      {isAnonymous && googleAuthEnabled ? <SaveWithGoogle /> : null}
       {isAnonymous && emailAuthEnabled ? <LinkEmail /> : isAnonymous ? (
-        <Card>
-          <ThemedText themeColor="textSecondary">Your votes are saved to this device&apos;s account.</ThemedText>
-        </Card>
+        googleAuthEnabled ? null : (
+          <Card>
+            <ThemedText themeColor="textSecondary">Your votes are saved to this device&apos;s account.</ThemedText>
+          </Card>
+        )
       ) : (
         <Card>
           <ThemedText>Signed in as {session?.user.email}</ThemedText>
@@ -68,11 +73,12 @@ export default function SettingsScreen() {
         variant="secondary"
         onPress={() => {
           const go = () => signOut().catch((e) => Alert.alert('Sign out failed', e.message));
-          if (isAnonymous && Platform.OS !== 'web') {
-            Alert.alert('Sign out?', "Your votes can't be recovered after signing out.", [
-              { text: 'Cancel', style: 'cancel' },
-              { text: 'Sign out', style: 'destructive', onPress: go },
-            ]);
+          if (isAnonymous) {
+            confirmAction('Sign out?', "Votes you haven't saved to an account can't be recovered after signing out.", 'Sign out').then(
+              (ok) => {
+                if (ok) go();
+              },
+            );
           } else go();
         }}
       />

@@ -113,3 +113,18 @@ Deleting `main` removes the old commits from the branch list, but GitHub can kee
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+## Google sign-in
+
+Everyone starts with an anonymous account. "Save my votes with Google" (Settings) links a Google login to that
+same account, so votes are kept and follow the person to other devices. The buttons stay hidden until
+`EXPO_PUBLIC_GOOGLE_AUTH=true`.
+
+1. Google Cloud console: create an OAuth client of type **Web application**.
+   - Authorized JavaScript origins: `https://votereal.heysamlevy.com`
+   - Authorized redirect URI: `https://oxzbaxrtdiwgpsjxmpxy.supabase.co/auth/v1/callback`
+2. Supabase → Authentication → Sign In / Providers → **Google**: enable, paste the client ID and secret.
+3. Supabase → Authentication: turn on **manual linking** (needed to attach Google to an anonymous account).
+4. Supabase → Authentication → URL Configuration: Site URL `https://votereal.heysamlevy.com`; redirect URLs
+   `https://votereal.heysamlevy.com/**`, `http://localhost:8081/**`, `votereal://**`, `exp://**`.
+5. Set `EXPO_PUBLIC_GOOGLE_AUTH: 'true'` in `.github/workflows/pages.yml` (and in `app/.env` locally).

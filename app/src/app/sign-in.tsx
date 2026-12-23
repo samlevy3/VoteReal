@@ -7,6 +7,7 @@ import { Button } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useSession } from '@/lib/session';
+import { continueWithGoogle, googleAuthEnabled } from '@/lib/google';
 import { emailAuthEnabled } from '@/lib/supabase';
 
 export default function SignIn() {
@@ -51,9 +52,12 @@ export default function SignIn() {
           {mode === 'start' ? (
             <>
               <Button label="Get started" loading={busy} onPress={() => run(startAnonymous)} />
+              {googleAuthEnabled ? (
+                <Button label="Sign in with Google" variant="secondary" disabled={busy} onPress={() => run(() => continueWithGoogle('signIn'))} />
+              ) : null}
               {emailAuthEnabled ? <Button label="I have an account" variant="ghost" onPress={() => setMode('email')} /> : null}
               <ThemedText type="small" themeColor="textSecondary" style={{ textAlign: 'center' }}>
-                {emailAuthEnabled ? 'No sign-up needed. You can add an email later to keep your votes.' : 'No sign-up needed.'}
+                {googleAuthEnabled || emailAuthEnabled ? 'No sign-up needed. You can save your votes to an account later.' : 'No sign-up needed.'}
               </ThemedText>
             </>
           ) : mode === 'email' ? (

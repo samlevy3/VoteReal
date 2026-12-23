@@ -17,7 +17,9 @@ export const supabase = createClient(url ?? 'http://localhost:54321', key ?? 'mi
     storage: authStorage,
     autoRefreshToken: true,
     persistSession: true,
-    detectSessionInUrl: false,
+    // PKCE: OAuth (Google) returns ?code=…; on the web supabase-js exchanges it on load.
+    flowType: 'pkce',
+    detectSessionInUrl: Platform.OS === 'web',
   },
 });
 
