@@ -48,9 +48,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     supabase
       .from('jurisdictions')
-      .select('id, name, body_name, member_noun, source_url, contact_url, sort_order')
+      .select('id, name, body_name, member_noun, source_url, contact_url, sort_order, bills(count)')
       .order('sort_order')
-      .then(({ data }) => setJurisdictions(data ?? []));
+      .then(({ data }) =>
+        // Only offer cities that have bills loaded; a city appears by itself after its first successful ingest.
+        setJurisdictions(
+          (data ?? [])
+            .filter((j) => (j.bills as unknown as { count: number }[] | null)?.[0]?.count)
+            .map(({ bills: _bills, ...j }) => j),
+        ),
+      );
   }, []);
 
   const userId = session?.user.id;

@@ -80,8 +80,8 @@ export default function SettingsScreen() {
       <SectionLabel>About</SectionLabel>
       <Card>
         <ThemedText themeColor="textSecondary">
-          VoteReal shows bills exactly as the city publishes them, with no AI summaries. Bills and votes come from official
-          sources and update daily:
+          Bills and votes come from official sources and update twice a day. Official summaries are shown as published;
+          summaries labeled AI are written from the official text and can contain mistakes. Sources:
         </ThemedText>
         {jurisdictions.map((j) => (
           <ExternalLink key={j.id} href={j.source_url as `https://${string}`}>

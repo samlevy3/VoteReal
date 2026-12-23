@@ -34,6 +34,12 @@ Over time, the **Council** tab shows how often each member votes the way you wou
 
 Ceremonial items such as commendations and proclamations are filtered out. A bill counts as **decided** once the full body takes a final roll call: not a committee vote, a first reading or an amendment.
 
+
+## Web app
+
+Live at **https://samlevy3.github.io/VoteReal/**. Every push to `v2` that touches `app/` rebuilds it
+(`.github/workflows/pages.yml`). Cities show up in the app once they have bills loaded.
+
 ## Adding a city
 
 Everything city-specific lives in one entry in `ingest/src/cities.ts`; there are no schema changes. The data job syncs the city's name, districts and seats into the database on every run.

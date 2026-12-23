@@ -1,0 +1,53 @@
+name: Deploy web app
+
+on:
+  push:
+    branches: [v2]
+    paths: ['app/**', '.github/workflows/pages.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    env:
+      # Public by design: the publishable key only allows what row-level security permits.
+      EXPO_PUBLIC_SUPABASE_URL: https://oxzbaxrtdiwgpsjxmpxy.supabase.co
+      EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_U7zdIWZjuSs2xXQMY2QAng_1QnSyuoE
+      EXPO_PUBLIC_EMAIL_AUTH: 'false'
+      EXPO_BASE_URL: /${{ github.event.repository.name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      - run: npx expo export -p web
+      # GitHub Pages has no SPA rewrites: serve the app for unknown paths (deep links like /VoteReal/bill/...).
+      - run: cp dist/index.html dist/404.html && touch dist/.nojekyll
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: app/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
