@@ -26,7 +26,8 @@ jobs:
       EXPO_PUBLIC_SUPABASE_URL: https://oxzbaxrtdiwgpsjxmpxy.supabase.co
       EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_U7zdIWZjuSs2xXQMY2QAng_1QnSyuoE
       EXPO_PUBLIC_EMAIL_AUTH: 'false'
-      EXPO_BASE_URL: /${{ github.event.repository.name }}
+      # Served at the root of the custom domain (votereal.heysamlevy.com), so no base path.
+      EXPO_BASE_URL: ''
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

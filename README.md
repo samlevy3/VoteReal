@@ -37,7 +37,7 @@ Ceremonial items such as commendations and proclamations are filtered out. A bil
 
 ## Web app
 
-Live at **https://samlevy3.github.io/VoteReal/**. Every push to `v2` that touches `app/` rebuilds it
+Live at **https://votereal.heysamlevy.com/**. Every push to `v2` that touches `app/` rebuilds it
 (`.github/workflows/pages.yml`). Cities show up in the app once they have bills loaded.
 
 ## Adding a city
