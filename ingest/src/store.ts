@@ -1,3 +1,5 @@
+import type { ImpactBill, ImpactNoticeStore } from './impact-notices.ts';
+import type { ImpactId, SubtopicId } from './taxonomy.ts';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { DistrictRow, MemberLite, SeatUpdate } from './districts.ts';
 import type { AiSummary, EnrichCandidate, EnrichStore, PendingBatch } from './enrich.ts';
@@ -89,7 +91,7 @@ function check<T>(res: { data: T | null; error: { message: string } | null }, wh
   return res.data as T;
 }
 
-export class SupabaseStore implements Store, EnrichStore {
+export class SupabaseStore implements Store, EnrichStore, ImpactNoticeStore {
   private db: SupabaseClient;
 
   constructor(url: string, secretKey: string) {
@@ -285,13 +287,15 @@ export class SupabaseStore implements Store, EnrichStore {
     return out;
   }
 
-  async saveAi(billId: string, r: { summary: AiSummary | null; subjects: SubjectId[]; routine: boolean | null; model: string; inputHash: string }) {
+  async saveAi(billId: string, r: { summary: AiSummary | null; subjects: SubjectId[]; subtopics: SubtopicId[]; impacts: ImpactId[]; routine: boolean | null; model: string; inputHash: string }) {
     check(
       await this.db
         .from('bills')
         .update({
           ai_summary: r.summary,
           ai_subjects: r.subjects,
+          subtopics: r.subtopics,
+          impacts: r.impacts,
           ai_routine: r.routine,
           ai_model: r.model,
           ai_generated_at: new Date().toISOString(),
@@ -424,6 +428,39 @@ export class SupabaseStore implements Store, EnrichStore {
 
   async deleteTokens(tokens: string[]) {
     if (tokens.length) check(await this.db.from('push_tokens').delete().in('token', tokens), 'deleteTokens');
+  }
+
+  async pendingImpactNotices(): Promise<ImpactBill[]> {
+    const rows = check(
+      await this.db
+        .from('bills')
+        .select('id, jurisdiction_id, title, impacts, outcome, introduced_on')
+        .is('notified_impact_at', null)
+        .neq('impacts', '{}')
+        .limit(5000),
+      'pendingImpactNotices',
+    );
+    return rows.map((b) => ({
+      billId: b.id, jurisdiction: b.jurisdiction_id, title: b.title, impacts: b.impacts ?? [], outcome: b.outcome, introducedOn: b.introduced_on,
+    }));
+  }
+
+  async impactFollowers(j: string) {
+    const rows = check(
+      await this.db.from('profiles').select('id, notify_impacts').eq('jurisdiction_id', j).eq('notify_new', false).neq('notify_impacts', '{}').limit(100000),
+      'impactFollowers',
+    );
+    return rows.map((p) => ({ userId: p.id, impacts: p.notify_impacts ?? [] }));
+  }
+
+  tokensForUsers(userIds: string[]) {
+    return this.tokensFor(userIds);
+  }
+
+  async markImpactNotified(ids: string[]) {
+    for (const part of chunks(ids, 200)) {
+      check(await this.db.from('bills').update({ notified_impact_at: new Date().toISOString() }).in('id', part), 'markImpactNotified');
+    }
   }
 
   private async tokensFor(userIds: string[]) {

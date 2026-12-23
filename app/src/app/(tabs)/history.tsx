@@ -4,7 +4,7 @@ import { Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 
 import { OutcomePill } from '@/components/bill-card';
 import { CityPicker } from '@/components/city-picker';
-import { SubjectFilter, SubjectTags } from '@/components/subject-filter';
+import { BillTags, SubjectFilter } from '@/components/subject-filter';
 import { ThemedText } from '@/components/themed-text';
 import { Card, Empty, ErrorNote, formatDate, Loading, Pill, Screen, SectionLabel } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
@@ -73,7 +73,7 @@ function Row({ item }: { item: HistoryItem }) {
       onPress={() => router.push({ pathname: '/bill/[id]', params: { id: b.id } })}
       style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}>
       <Card>
-        <SubjectTags ids={b.subjects ?? []} />
+        <BillTags bill={b} />
         <ThemedText type="smallBold" numberOfLines={3}>
           {b.title}
         </ThemedText>

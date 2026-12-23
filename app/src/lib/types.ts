@@ -23,6 +23,13 @@ export interface Subject {
   sort_order: number;
 }
 
+/** A group of residents a bill affects ("Renters"). */
+export type ImpactArea = Subject;
+
+export interface Subtopic extends Subject {
+  subject_id: string;
+}
+
 export interface AiSummary {
   one_liner: string;
   bullets: string[];
@@ -59,6 +66,9 @@ export interface Bill {
   /** Same policy filed as several bills (e.g. DC emergency/temporary/permanent) shares a key. */
   family_key: string | null;
   version_rank: number;
+  /** Groups the bill directly affects, from the AI step. */
+  impacts: string[];
+  subtopics: string[];
 }
 
 export interface Member {
@@ -91,6 +101,8 @@ export interface Profile {
   notify_new: boolean;
   notify_decided: boolean;
   district_id: string | null;
+  /** With notify_new off: alert only for new bills affecting these groups. */
+  notify_impacts: string[];
 }
 
 export interface Alignment {

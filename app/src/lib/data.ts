@@ -2,12 +2,12 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { supabase } from './supabase';
-import type { Alignment, Bill, Community, CouncilVoteRow, District, Member, Subject, UserVote } from './types';
+import type { Alignment, Bill, Community, CouncilVoteRow, District, ImpactArea, Member, Subject, Subtopic, UserVote } from './types';
 
 const BILL_COLUMNS =
   'id, jurisdiction_id, file_number, title, official_title, bill_type, status, introduced_on, decided_on, outcome, source_url, documents, sponsors, ' +
   'subjects, official_summary, official_summary_label, official_summary_url, ai_summary, ' +
-  'contested, yes_count, no_count, routine, next_vote_on, next_vote_label, family_key, version_rank';
+  'contested, yes_count, no_count, routine, next_vote_on, next_vote_label, family_key, version_rank, impacts, subtopics';
 
 function unwrap<T>({ data, error }: { data: unknown; error: { message: string } | null }): T {
   if (error) throw new Error(error.message);
@@ -18,6 +18,8 @@ export interface FeedOptions {
   subject?: string | null;
   contestedOnly?: boolean;
   includeRoutine?: boolean;
+  impact?: string | null;
+  subtopic?: string | null;
 }
 
 /**
@@ -31,6 +33,8 @@ export async function fetchFeed(jurisdictionId: string, o: FeedOptions = {}): Pr
       p_subject: o.subject ?? null,
       p_contested_only: !!o.contestedOnly,
       p_include_routine: !!o.includeRoutine,
+      p_impact: o.impact ?? null,
+      p_subtopic: o.subtopic ?? null,
     })
     .select(BILL_COLUMNS)
     .then(unwrap<Bill[]>);
@@ -93,6 +97,20 @@ export function fetchSubjects(): Promise<Subject[]> {
   }
   return subjectsCache;
 }
+
+/** Small lookup tables, loaded once per session. */
+const lookups = new Map<string, Promise<unknown[]>>();
+function lookup<T>(table: string, columns: string): Promise<T[]> {
+  let p = lookups.get(table);
+  if (!p) {
+    p = (async () => unwrap<unknown[]>(await supabase.from(table).select(columns).order('sort_order')))();
+    lookups.set(table, p);
+    p.catch(() => lookups.delete(table));
+  }
+  return p as Promise<T[]>;
+}
+export const fetchImpacts = () => lookup<ImpactArea>('impact_areas', 'id, label, sort_order');
+export const fetchSubtopics = () => lookup<Subtopic>('subtopics', 'id, subject_id, label, sort_order');
 
 export async function fetchAlignment(jurisdictionId: string): Promise<Alignment[]> {
   const rows = await supabase.rpc('my_alignment', { p_jurisdiction: jurisdictionId }).then(unwrap<Alignment[]>);

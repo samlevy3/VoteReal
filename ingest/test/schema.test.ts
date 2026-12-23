@@ -4,6 +4,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { IMPACT_IDS, SUBTOPIC_IDS, SUBTOPICS } from '../src/taxonomy.ts';
 
 const MIGRATIONS = join(import.meta.dirname, '../../supabase/migrations');
 
@@ -164,6 +165,13 @@ describe('schema', () => {
     expect(await titles(`select title from bill_feed('dc')`)).toContain('Street naming'); // AI overrides the rule
   });
 
+  it('seeds impact areas and subtopics exactly as taxonomy.ts defines them', async () => {
+    const impacts = (await as(null, `select id from impact_areas order by sort_order`)).rows.map((r: any) => r.id);
+    expect(impacts).toEqual(IMPACT_IDS);
+    const subs = (await as(null, `select id, subject_id from subtopics order by sort_order`)).rows;
+    expect(subs).toEqual(SUBTOPIC_IDS.map((id) => ({ id, subject_id: SUBTOPICS[id][0] })));
+  });
+
   it('shows one bill per family and hides the family once any version is voted on', async () => {
     await db.exec(`
       insert into bills (id, jurisdiction_id, external_id, file_number, title, official_title, bill_type, source_url, introduced_on, family_key, version_rank) values
@@ -177,6 +185,14 @@ describe('schema', () => {
     await as(U1, `insert into user_votes (bill_id, vote) values ('eeeeeeee-0000-0000-0000-000000000002', true)`);
     expect(await titles(U1)).toEqual(['Solo']);
     expect(await titles(U2)).toEqual(['Porch', 'Solo']);
+  });
+
+  it('filters the feed by impact and subtopic', async () => {
+    await db.exec(`update bills set impacts = '{renters}', subtopics = '{rent_tenants}' where id = 'eeeeeeee-0000-0000-0000-000000000004'`);
+    const t = async (sql: string) => (await as(U2, sql)).rows.map((r: any) => r.title);
+    expect(await t(`select title from bill_feed('sf', p_impact => 'renters')`)).toEqual(['Solo']);
+    expect(await t(`select title from bill_feed('sf', p_subtopic => 'rent_tenants')`)).toEqual(['Solo']);
+    expect(await t(`select title from bill_feed('sf', p_impact => 'seniors')`)).toEqual([]);
   });
 
   it('reports contested alignment separately and by subject', async () => {

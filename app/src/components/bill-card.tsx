@@ -6,7 +6,7 @@ import type { Bill } from '@/lib/types';
 
 import { BillSummary } from './bill-summary';
 import { ExternalLink } from './external-link';
-import { SubjectTags } from './subject-filter';
+import { BillTags } from './subject-filter';
 import { ThemedText } from './themed-text';
 import { Card, formatDate, Pill } from './ui';
 
@@ -47,7 +47,7 @@ export function BillCard({ bill, revealOutcome = false }: { bill: Bill; revealOu
       </View>
 
       <View style={{ gap: Spacing.one }}>
-        <SubjectTags ids={bill.subjects ?? []} />
+        <BillTags bill={bill} />
         <ThemedText style={styles.title} accessibilityRole="header">
           {bill.title}
         </ThemedText>

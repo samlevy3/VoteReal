@@ -3,6 +3,7 @@ import { Alert, Platform, StyleSheet, Switch, TextInput, View } from 'react-nati
 
 import { CityPicker } from '@/components/city-picker';
 import { SaveWithGoogle } from '@/components/google-account';
+import { Chip, useImpacts } from '@/components/subject-filter';
 import { ExternalLink } from '@/components/external-link';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Screen, SectionLabel } from '@/components/ui';
@@ -28,6 +29,15 @@ export default function SettingsScreen() {
     }
   }
 
+  async function followGroups(next: string[]) {
+    try {
+      await updateProfile({ notify_impacts: next });
+      if (next.length && session) await registerForPush(session.user.id);
+    } catch (e) {
+      Alert.alert('Could not save', (e as Error).message);
+    }
+  }
+
   return (
     <Screen keyboardShouldPersistTaps="handled">
       <ThemedText type="subtitle" accessibilityRole="header">
@@ -42,10 +52,11 @@ export default function SettingsScreen() {
           <SectionLabel>Notifications</SectionLabel>
           <Card>
             <ToggleRow
-              label="New bills in my city"
+              label="All new bills in my city"
               value={profile?.notify_new ?? true}
               onChange={(v) => toggle('notify_new', v)}
             />
+            {profile && !profile.notify_new ? <FollowGroups selected={profile.notify_impacts ?? []} onChange={followGroups} /> : null}
             <ToggleRow
               label="When a bill I voted on is decided"
               value={profile?.notify_decided ?? true}
@@ -178,4 +189,32 @@ function LinkEmail() {
 const styles = StyleSheet.create({
   toggle: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three, paddingVertical: Spacing.one },
   input: { borderWidth: 1, borderRadius: 12, paddingHorizontal: Spacing.three, paddingVertical: 12, fontSize: 17 },
+  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
 });
+
+/** Multi-select: get alerts only for new bills that affect these groups. */
+function FollowGroups({ selected, onChange }: { selected: string[]; onChange: (ids: string[]) => void }) {
+  const impacts = useImpacts();
+  if (!impacts.length) return null;
+  return (
+    <View style={{ gap: Spacing.two }}>
+      <ThemedText type="small" themeColor="textSecondary">
+        Instead, tell me about new bills that affect:
+      </ThemedText>
+      <View style={styles.wrap}>
+        {impacts.map((i) => {
+          const on = selected.includes(i.id);
+          return (
+            <Chip
+              key={i.id}
+              label={i.label}
+              selected={on}
+              a11y={`${on ? 'Stop following' : 'Follow'} bills affecting ${i.label}`}
+              onPress={() => onChange(on ? selected.filter((x) => x !== i.id) : [...selected, i.id])}
+            />
+          );
+        })}
+      </View>
+    </View>
+  );
+}

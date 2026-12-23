@@ -17,7 +17,7 @@ interface SessionState {
   /** Attach an email to an anonymous account so votes survive reinstalling. */
   linkEmail(email: string): Promise<void>;
   verifyLinkedEmail(email: string, code: string): Promise<void>;
-  updateProfile(patch: Partial<Pick<Profile, 'jurisdiction_id' | 'notify_new' | 'notify_decided' | 'district_id'>>): Promise<void>;
+  updateProfile(patch: Partial<Pick<Profile, 'jurisdiction_id' | 'notify_new' | 'notify_decided' | 'district_id' | 'notify_impacts'>>): Promise<void>;
   signOut(): Promise<void>;
 }
 

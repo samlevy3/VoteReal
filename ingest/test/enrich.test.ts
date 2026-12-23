@@ -31,7 +31,15 @@ describe('AI output parsing', () => {
   });
 
   it('drops the summary when the model reports low confidence but keeps tags', () => {
-    expect(parseAiOutput(toolUse({ ...good, confidence: 'low' }))).toEqual({ summary: null, subjects: ['housing'], routine: false });
+    expect(parseAiOutput(toolUse({ ...good, confidence: 'low' }))).toEqual({ summary: null, subjects: ['housing'], subtopics: [], impacts: [], routine: false });
+  });
+
+  it('keeps subtopics only under chosen subjects, and only known impacts', () => {
+    const r = parseAiOutput(
+      toolUse({ ...good, subtopics: ['rent_tenants', 'transit', 'made_up'], impacts: ['renters', 'seniors', 'aliens', 'renters'] }),
+    );
+    expect(r?.subtopics).toEqual(['rent_tenants']); // transit's subject (transportation) wasn't chosen
+    expect(r?.impacts).toEqual(['renters', 'seniors']);
   });
 
   it('rejects missing or malformed output', () => {

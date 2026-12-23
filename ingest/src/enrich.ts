@@ -1,12 +1,13 @@
 // AI enrichment: plain-language summaries and subject tags, generated once per bill version
 // with Claude Haiku through the Message Batches API (half price; results arrive within minutes to hours).
+import { IMPACT_IDS, IMPACTS, isImpact, isSubtopic, SUBTOPIC_IDS, SUBTOPICS, subtopicParent, type ImpactId, type SubtopicId } from './taxonomy.ts';
 import { createHash } from 'node:crypto';
 
 import { isSubject, SUBJECT_IDS, SUBJECTS, type SubjectId } from './subjects.ts';
 
 export const AI_MODEL = 'claude-haiku-5-5';
 /** Bump when the prompt or schema changes; every bill is regenerated on the next run. */
-export const PROMPT_VERSION = 'v3';
+export const PROMPT_VERSION = 'v4';
 const MAX_TEXT_CHARS = 40_000; // ~10k tokens of bill text, well under the 100k price threshold
 const MAX_PER_BATCH = 1_000;
 
@@ -43,7 +44,7 @@ export interface EnrichStore {
   recordBatch(id: string, billIds: string[], inputHashes: string[], model: string): Promise<void>;
   finishBatch(id: string, status: 'done' | 'failed', error?: string): Promise<void>;
   enrichCandidates(): Promise<EnrichCandidate[]>;
-  saveAi(billId: string, r: { summary: AiSummary | null; subjects: SubjectId[]; routine: boolean | null; model: string; inputHash: string }): Promise<void>;
+  saveAi(billId: string, r: { summary: AiSummary | null; subjects: SubjectId[]; subtopics: SubtopicId[]; impacts: ImpactId[]; routine: boolean | null; model: string; inputHash: string }): Promise<void>;
 }
 
 /** The slice of the Anthropic batch API we use; easy to fake in tests. */
@@ -68,6 +69,10 @@ Rules:
   Use budget_taxes only when the bill's main purpose is the budget, a tax, a fee, or spending; a cost estimate or
   fiscal note alone does not count. Use government only for how government itself works (elections, ethics,
   agencies, council rules, public records), not just because an agency carries the bill out.
+- Pick 0-4 subtopics, only from under the subjects you chose.
+- Pick 0-4 impacts: groups of residents the bill directly and noticeably affects (their rights, costs, services or
+  rules they must follow). Leave impacts empty for internal government matters. Don't add a group just because
+  everyone is technically affected.
 - Mark routine = true only for ceremonial or housekeeping items with little policy effect: naming or designating places,
   extending a deadline or property-disposition authority, confirming appointments, accepting grants, or technical corrections.`;
 
@@ -89,10 +94,22 @@ const TOOL = {
         maxItems: 3,
         description: `Subject ids. Allowed: ${SUBJECT_IDS.map((s) => `${s} (${SUBJECTS[s]})`).join(', ')}.`,
       },
+      subtopics: {
+        type: 'array',
+        items: { type: 'string', enum: SUBTOPIC_IDS },
+        maxItems: 4,
+        description: `Finer topics, only under the chosen subjects. Allowed (subject: id = label): ${SUBTOPIC_IDS.map((s) => `${SUBTOPICS[s][0]}: ${s} = ${SUBTOPICS[s][1]}`).join('; ')}.`,
+      },
+      impacts: {
+        type: 'array',
+        items: { type: 'string', enum: IMPACT_IDS },
+        maxItems: 4,
+        description: `Groups of residents the bill directly affects. Allowed: ${IMPACT_IDS.map((s) => `${s} (${IMPACTS[s]})`).join(', ')}.`,
+      },
       routine: { type: 'boolean', description: 'True for ceremonial or housekeeping items with little policy effect.' },
       confidence: { type: 'string', enum: ['high', 'low'] },
     },
-    required: ['one_liner', 'bullets', 'who_it_affects', 'yes_means', 'no_means', 'subjects', 'routine', 'confidence'],
+    required: ['one_liner', 'bullets', 'who_it_affects', 'yes_means', 'no_means', 'subjects', 'subtopics', 'impacts', 'routine', 'confidence'],
   },
 } as const;
 
@@ -140,7 +157,7 @@ const sentence = (v: unknown, max: number) => {
 };
 
 /** Validate and normalize the model's tool input. Returns null if unusable. */
-export function parseAiOutput(content: unknown[]): { summary: AiSummary | null; subjects: SubjectId[]; routine: boolean | null } | null {
+export function parseAiOutput(content: unknown[]): { summary: AiSummary | null; subjects: SubjectId[]; subtopics: SubtopicId[]; impacts: ImpactId[]; routine: boolean | null } | null {
   const block = content.find((b): b is { type: 'tool_use'; name: string; input: Record<string, unknown> } =>
     typeof b === 'object' && b !== null && (b as { type?: string }).type === 'tool_use' && (b as { name?: string }).name === TOOL_NAME,
   );
@@ -158,7 +175,12 @@ export function parseAiOutput(content: unknown[]): { summary: AiSummary | null; 
     ? { one_liner: one, bullets, who_it_affects: who, yes_means: yes, no_means: no }
     : null;
   if (!summary && subjects.length === 0) return null;
-  return { summary, subjects, routine: typeof i.routine === 'boolean' ? i.routine : null };
+  const pick = <T extends string>(v: unknown, ok: (s: string) => s is T, max: number) =>
+    [...new Set((Array.isArray(v) ? v : []).filter((s): s is T => typeof s === 'string' && ok(s)))].slice(0, max);
+  // A subtopic only counts under a subject the bill was tagged with.
+  const subtopics = pick(i.subtopics, isSubtopic, 4).filter((s) => subjects.includes(subtopicParent(s)));
+  const impacts = pick(i.impacts, isImpact, 4);
+  return { summary, subjects, subtopics, impacts, routine: typeof i.routine === 'boolean' ? i.routine : null };
 }
 
 export interface EnrichSummary {

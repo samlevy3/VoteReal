@@ -4,6 +4,7 @@
 import { CITIES } from './cities.ts';
 import { SourceBlockedError } from './http.ts';
 import { anthropicBatchClient, runEnrichment } from './enrich.ts';
+import { notifyByImpact } from './impact-notices.ts';
 import { runJurisdiction } from './pipeline.ts';
 import { sendPush } from './push.ts';
 import { SupabaseStore } from './store.ts';
@@ -79,6 +80,13 @@ if (flags.has('--no-ai')) {
     console.error(`[ai] FAILED: ${(err as Error).message}`);
   }
 }
+
+// After AI tagging: alerts for people who follow particular groups. Never fails the run.
+await notifyByImpact({
+  store,
+  push: (m) => sendPush(m, { accessToken: process.env.EXPO_ACCESS_TOKEN }),
+  notify: !flags.has('--no-notify'),
+}).catch((err) => console.log(`[impacts] skipped: ${(err as Error).message}`));
 
 if (blocked.length) console.log(`blocked sources (not counted as failures): ${blocked.join(', ')}`);
 // Fail on real errors, or when no city could be read at all.
