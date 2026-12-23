@@ -35,6 +35,9 @@ export class Http {
         });
         if (res.status === 404) return null as T;
         if (res.status >= 500 || res.status === 429) throw new RetryableError(`${res.status} ${url}`);
+        if (res.status === 401 || res.status === 403) {
+          throw new SourceBlockedError(`HTTP ${res.status} for ${url.split('?')[0]}`);
+        }
         if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}: ${(await res.text()).slice(0, 200)}`);
         return (await res.json()) as T;
       } catch (err) {
@@ -50,3 +53,8 @@ export class Http {
 class RetryableError extends Error {}
 
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** The source refused us (401/403): an access problem to raise with the publisher, not a bug in our code. */
+export class SourceBlockedError extends Error {
+  override name = 'SourceBlockedError';
+}

@@ -2,7 +2,7 @@
 // Usage: npm run dry-run -- [city ...] [--days=30] [--limit=15]
 import { CITIES } from './cities.ts';
 import { fetchDistricts } from './districts.ts';
-import { Http } from './http.ts';
+import { Http, SourceBlockedError } from './http.ts';
 
 const args = process.argv.slice(2);
 const opt = (name: string, dflt: number) => Number(args.find((a) => a.startsWith(`--${name}=`))?.split('=')[1] ?? dflt);
@@ -11,6 +11,8 @@ const limit = opt('limit', 15);
 const wanted = args.filter((a) => !a.startsWith('--'));
 
 let failures = 0;
+let succeeded = 0;
+const blocked: string[] = [];
 for (const city of CITIES.filter((c) => wanted.length === 0 || wanted.includes(c.id))) {
   const missing = (city.requires ?? []).filter((v) => !process.env[v]);
   if (missing.length) {
@@ -78,9 +80,17 @@ for (const city of CITIES.filter((c) => wanted.length === 0 || wanted.includes(c
         `vote values ${JSON.stringify(Object.fromEntries(voteValues))}` +
         (roster ? `; votes by people not on current roster: ${unmatchedVoters}` : ''),
     );
+    succeeded++;
   } catch (err) {
-    failures++;
-    console.log(`FAILED: ${(err as Error).message}`);
+    if (err instanceof SourceBlockedError) {
+      blocked.push(city.id);
+      console.log(`::warning title=${city.id} source blocked::${err.message}`);
+    } else {
+      failures++;
+      console.log(`FAILED: ${(err as Error).message}`);
+    }
   }
 }
-process.exit(failures ? 1 : 0);
+if (blocked.length) console.log(`blocked sources (not counted as failures): ${blocked.join(', ')}`);
+// Fail on real errors, or when no city could be read at all.
+process.exit(failures || !succeeded ? 1 : 0);

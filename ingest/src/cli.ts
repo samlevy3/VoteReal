@@ -2,6 +2,7 @@
 // Env: SUPABASE_URL, SUPABASE_SECRET_KEY (or SUPABASE_SERVICE_ROLE_KEY), DC_LIMS_API_KEY,
 //      ANTHROPIC_API_KEY (optional: AI summaries), EXPO_ACCESS_TOKEN (optional)
 import { CITIES } from './cities.ts';
+import { SourceBlockedError } from './http.ts';
 import { anthropicBatchClient, runEnrichment } from './enrich.ts';
 import { runJurisdiction } from './pipeline.ts';
 import { sendPush } from './push.ts';
@@ -28,6 +29,8 @@ if (unknown.length) {
 }
 
 let failures = 0;
+let succeeded = 0;
+const blocked: string[] = [];
 for (const city of CITIES.filter((c) => wanted.length === 0 || wanted.includes(c.id))) {
   const missing = (city.requires ?? []).filter((v) => !process.env[v]);
   if (missing.length) {
@@ -51,9 +54,15 @@ for (const city of CITIES.filter((c) => wanted.length === 0 || wanted.includes(c
       notify: !flags.has('--no-notify'),
       push: (m) => sendPush(m, { accessToken: process.env.EXPO_ACCESS_TOKEN }),
     });
+    succeeded++;
   } catch (err) {
-    failures++;
-    console.error(`[${city.id}] FAILED: ${(err as Error).message}`);
+    if (err instanceof SourceBlockedError) {
+      blocked.push(city.id);
+      console.log(`::warning title=${city.name} source blocked::${err.message}. Skipping ${city.name}; contact the publisher for API access.`);
+    } else {
+      failures++;
+      console.error(`[${city.id}] FAILED: ${(err as Error).message}`);
+    }
   }
 }
 const anthropicKey = process.env.ANTHROPIC_API_KEY;
@@ -70,4 +79,6 @@ if (flags.has('--no-ai')) {
   }
 }
 
-process.exit(failures ? 1 : 0);
+if (blocked.length) console.log(`blocked sources (not counted as failures): ${blocked.join(', ')}`);
+// Fail on real errors, or when no city could be read at all.
+process.exit(failures || !succeeded ? 1 : 0);
