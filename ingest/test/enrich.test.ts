@@ -47,7 +47,7 @@ describe('AI output parsing', () => {
 
   it('truncates overly long fields', () => {
     const r = parseAiOutput(toolUse({ ...good, one_liner: 'word '.repeat(200) }));
-    expect(r!.summary!.one_liner.length).toBeLessThanOrEqual(220);
+    expect(r!.summary!.one_liner.length).toBeLessThanOrEqual(320);
   });
 });
 

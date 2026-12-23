@@ -6,7 +6,7 @@ import { isSubject, SUBJECT_IDS, SUBJECTS, type SubjectId } from './subjects.ts'
 
 export const AI_MODEL = 'claude-haiku-5-5';
 /** Bump when the prompt or schema changes; every bill is regenerated on the next run. */
-export const PROMPT_VERSION = 'v2';
+export const PROMPT_VERSION = 'v3';
 const MAX_TEXT_CHARS = 40_000; // ~10k tokens of bill text, well under the 100k price threshold
 const MAX_PER_BATCH = 1_000;
 
@@ -62,7 +62,12 @@ Rules:
 - Write for a general reader at about an 8th-grade level. Expand acronyms on first use.
 - Describe what the bill would do "as written". If the text is a later version, describe that version.
 - If the text is too thin or unclear to summarize reliably, set confidence to "low".
-- Pick 1-3 subjects from the allowed list that best describe the bill's main topics.
+- Every field must stand alone: never refer to section numbers, "the above", "as described", or other fields.
+- Keep each field to one complete sentence within its word limit. Never trail off.
+- Pick 1-3 subjects for what the bill is mainly about, most important first. Fewer is better than a loose fit.
+  Use budget_taxes only when the bill's main purpose is the budget, a tax, a fee, or spending; a cost estimate or
+  fiscal note alone does not count. Use government only for how government itself works (elections, ethics,
+  agencies, council rules, public records), not just because an agency carries the bill out.
 - Mark routine = true only for ceremonial or housekeeping items with little policy effect: naming or designating places,
   extending a deadline or property-disposition authority, confirming appointments, accepting grants, or technical corrections.`;
 
@@ -73,10 +78,10 @@ const TOOL = {
     type: 'object',
     properties: {
       one_liner: { type: 'string', description: 'One sentence (at most 25 words) saying what the bill would do. Start with a verb, e.g. "Requires…", "Creates…".' },
-      bullets: { type: 'array', items: { type: 'string' }, minItems: 2, maxItems: 4, description: 'The key provisions, each one short sentence.' },
-      who_it_affects: { type: 'string', description: 'One sentence naming who the bill directly affects.' },
-      yes_means: { type: 'string', description: 'One sentence: what changes if it passes.' },
-      no_means: { type: 'string', description: 'One sentence: what stays the same if it fails.' },
+      bullets: { type: 'array', items: { type: 'string' }, minItems: 2, maxItems: 4, description: 'The key provisions, each one sentence of at most 30 words.' },
+      who_it_affects: { type: 'string', description: 'One sentence (at most 30 words) naming who the bill directly affects.' },
+      yes_means: { type: 'string', description: 'One sentence (at most 35 words): what changes if it passes.' },
+      no_means: { type: 'string', description: 'One sentence (at most 30 words): what stays the same if it fails.' },
       subjects: {
         type: 'array',
         items: { type: 'string', enum: SUBJECT_IDS },
@@ -143,11 +148,11 @@ export function parseAiOutput(content: unknown[]): { summary: AiSummary | null; 
   const i = block.input;
   const subjects = [...new Set((Array.isArray(i.subjects) ? i.subjects : []).filter((s): s is SubjectId => typeof s === 'string' && isSubject(s)))].slice(0, 3);
 
-  const one = sentence(i.one_liner, 220);
-  const bullets = (Array.isArray(i.bullets) ? i.bullets : []).map((b) => sentence(b, 260)).filter((b): b is string => !!b).slice(0, 4);
-  const who = sentence(i.who_it_affects, 260);
-  const yes = sentence(i.yes_means, 260);
-  const no = sentence(i.no_means, 260);
+  const one = sentence(i.one_liner, 320);
+  const bullets = (Array.isArray(i.bullets) ? i.bullets : []).map((b) => sentence(b, 400)).filter((b): b is string => !!b).slice(0, 4);
+  const who = sentence(i.who_it_affects, 400);
+  const yes = sentence(i.yes_means, 400);
+  const no = sentence(i.no_means, 400);
   const confident = i.confidence !== 'low';
   const summary = confident && one && bullets.length >= 1 && who && yes && no
     ? { one_liner: one, bullets, who_it_affects: who, yes_means: yes, no_means: no }
