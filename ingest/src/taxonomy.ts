@@ -19,6 +19,24 @@ export const IMPACTS = {
   immigrants: 'Immigrants',
 } as const;
 
+/** What counts, for the AI. A group is tagged only when the bill is aimed at it specifically. */
+export const IMPACT_HINTS: Record<keyof typeof IMPACTS, string> = {
+  renters: 'tenants: rent, leases, evictions, tenant protections',
+  homeowners: 'property owners or landlords: property tax, owner duties, condo rules',
+  families: 'parents and children: child care, child benefits, school-age kids',
+  students: 'people enrolled in school or college',
+  seniors: 'older adults specifically',
+  disabilities: 'disabled people specifically: accessibility, disability services',
+  workers: 'employees: wages, benefits, workplace rules (including government employees as workers)',
+  small_business: 'small or local businesses: licenses, fees, rules they must follow, grants to them',
+  drivers: 'people driving: traffic tickets, parking, vehicle rules, auto insurance',
+  transit_riders: 'bus and rail riders: fares, service, Metro',
+  walk_bike: 'pedestrians and cyclists: sidewalks, bike lanes, crossings',
+  low_income: 'residents with low incomes: benefits, assistance, affordable housing, fee relief',
+  unhoused: 'people experiencing homelessness: shelter, homeless services',
+  immigrants: 'immigrants specifically: immigration status, language access, immigrant protections',
+};
+
 export type ImpactId = keyof typeof IMPACTS;
 export const IMPACT_IDS = Object.keys(IMPACTS) as ImpactId[];
 export const isImpact = (s: string): s is ImpactId => s in IMPACTS;

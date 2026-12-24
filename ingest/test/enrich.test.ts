@@ -36,10 +36,10 @@ describe('AI output parsing', () => {
 
   it('keeps subtopics only under chosen subjects, and only known impacts', () => {
     const r = parseAiOutput(
-      toolUse({ ...good, subtopics: ['rent_tenants', 'transit', 'made_up'], impacts: ['renters', 'seniors', 'aliens', 'renters'] }),
+      toolUse({ ...good, subtopics: ['rent_tenants', 'transit', 'made_up'], impacts: ['renters', 'seniors', 'aliens', 'renters', 'drivers', 'workers'] }),
     );
     expect(r?.subtopics).toEqual(['rent_tenants']); // transit's subject (transportation) wasn't chosen
-    expect(r?.impacts).toEqual(['renters', 'seniors']);
+    expect(r?.impacts).toEqual(['renters', 'seniors', 'drivers']); // unknown and duplicate dropped, capped at 3
   });
 
   it('rejects missing or malformed output', () => {

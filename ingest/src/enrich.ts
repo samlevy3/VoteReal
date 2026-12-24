@@ -1,13 +1,13 @@
 // AI enrichment: plain-language summaries and subject tags, generated once per bill version
 // with Claude Haiku through the Message Batches API (half price; results arrive within minutes to hours).
-import { IMPACT_IDS, IMPACTS, isImpact, isSubtopic, SUBTOPIC_IDS, SUBTOPICS, subtopicParent, type ImpactId, type SubtopicId } from './taxonomy.ts';
+import { IMPACT_HINTS, IMPACT_IDS, isImpact, isSubtopic, SUBTOPIC_IDS, SUBTOPICS, subtopicParent, type ImpactId, type SubtopicId } from './taxonomy.ts';
 import { createHash } from 'node:crypto';
 
 import { isSubject, SUBJECT_IDS, SUBJECTS, type SubjectId } from './subjects.ts';
 
 export const AI_MODEL = 'claude-haiku-5-5';
 /** Bump when the prompt or schema changes; every bill is regenerated on the next run. */
-export const PROMPT_VERSION = 'v4';
+export const PROMPT_VERSION = 'v5';
 const MAX_TEXT_CHARS = 40_000; // ~10k tokens of bill text, well under the 100k price threshold
 const MAX_PER_BATCH = 1_000;
 
@@ -70,9 +70,10 @@ Rules:
   fiscal note alone does not count. Use government only for how government itself works (elections, ethics,
   agencies, council rules, public records), not just because an agency carries the bill out.
 - Pick 0-4 subtopics, only from under the subjects you chose.
-- Pick 0-4 impacts: groups of residents the bill directly and noticeably affects (their rights, costs, services or
-  rules they must follow). Leave impacts empty for internal government matters. Don't add a group just because
-  everyone is technically affected.
+- Pick 0-3 impacts: only groups the bill is specifically aimed at, judged by what the text actually does. Most bills
+  have 0-2. A group counts only if a reader in that group would be noticeably more affected than other residents.
+  Never add a group because it could conceivably be touched, and never to round out the list. Leave impacts empty
+  for internal government matters, contracts, property deals, and ceremonial items.
 - Mark routine = true only for ceremonial or housekeeping items with little policy effect: naming or designating places,
   extending a deadline or property-disposition authority, confirming appointments, accepting grants, or technical corrections.`;
 
@@ -103,8 +104,8 @@ const TOOL = {
       impacts: {
         type: 'array',
         items: { type: 'string', enum: IMPACT_IDS },
-        maxItems: 4,
-        description: `Groups of residents the bill directly affects. Allowed: ${IMPACT_IDS.map((s) => `${s} (${IMPACTS[s]})`).join(', ')}.`,
+        maxItems: 3,
+        description: `Groups the bill is specifically aimed at (usually 0-2). Allowed, with what counts: ${IMPACT_IDS.map((s) => `${s} = ${IMPACT_HINTS[s]}`).join('; ')}.`,
       },
       routine: { type: 'boolean', description: 'True for ceremonial or housekeeping items with little policy effect.' },
       confidence: { type: 'string', enum: ['high', 'low'] },
@@ -179,7 +180,7 @@ export function parseAiOutput(content: unknown[]): { summary: AiSummary | null; 
     [...new Set((Array.isArray(v) ? v : []).filter((s): s is T => typeof s === 'string' && ok(s)))].slice(0, max);
   // A subtopic only counts under a subject the bill was tagged with.
   const subtopics = pick(i.subtopics, isSubtopic, 4).filter((s) => subjects.includes(subtopicParent(s)));
-  const impacts = pick(i.impacts, isImpact, 4);
+  const impacts = pick(i.impacts, isImpact, 3);
   return { summary, subjects, subtopics, impacts, routine: typeof i.routine === 'boolean' ? i.routine : null };
 }
 
