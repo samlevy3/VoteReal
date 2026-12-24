@@ -12,8 +12,9 @@
     // Bill pages go through the Worker first, to add that bill's link preview.
     "run_worker_first": ["/bill/*"]
   },
-  // Test address until cutover; then add: "routes": [{ "pattern": "votereal.heysamlevy.com", "custom_domain": true }]
-  "workers_dev": true,
+  "routes": [{ "pattern": "votereal.heysamlevy.com", "custom_domain": true }],
+  // The *.workers.dev address stays off so there's one public copy of the site.
+  "workers_dev": false,
   "vars": {
     "SUPABASE_URL": "https://oxzbaxrtdiwgpsjxmpxy.supabase.co",
     // Publishable key: public by design (row-level security limits it to public data).

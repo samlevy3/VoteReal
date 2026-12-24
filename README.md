@@ -50,10 +50,8 @@ Local check: `cd web && npm run build && npx wrangler dev`.
 
 1. Cloudflare → My Profile → API Tokens → Create Token → **Edit Cloudflare Workers** template. Account: your
    account. Zone: `heysamlevy.com`. Save it as the GitHub repo secret `CLOUDFLARE_API_TOKEN`.
-2. Run **Deploy web (Cloudflare)** in Actions. Check it at `https://votereal.<your-subdomain>.workers.dev`.
-3. Cut over: delete the `votereal` CNAME in Cloudflare DNS, add
-   `"routes": [{ "pattern": "votereal.heysamlevy.com", "custom_domain": true }]` to `web/wrangler.jsonc` and push
-   (the deploy attaches the domain), then remove the custom domain in GitHub → Settings → Pages.
+2. The custom domain is in `web/wrangler.jsonc` (`routes`); each deploy keeps it attached. (Done on 2026-12-24:
+   the old GitHub Pages CNAME was deleted and Pages retired.)
 
 ## Adding a city
 
