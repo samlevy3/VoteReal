@@ -6,7 +6,7 @@ import { BillCard } from '@/components/bill-card';
 import { CityPicker } from '@/components/city-picker';
 import { FilterBar, filterCount, NO_FILTERS, topicQuery, type Filters } from '@/components/filters';
 import { useSubtopics } from '@/components/subject-filter';
-import { CommunityResult } from '@/components/community';
+import { CommunityResult, VoteCount } from '@/components/community';
 import { ContactReps } from '@/components/contact-reps';
 import { agreement, TallyBar } from '@/components/roll-call';
 import { ThemedText } from '@/components/themed-text';
@@ -56,6 +56,10 @@ export default function VoteScreen() {
     return [...list.filter((b) => !skipped.includes(b.id)), ...list.filter((b) => skipped.includes(b.id))];
   }, [feed.data, skipped]);
   const current = deck[0];
+  const tally = useLoad(
+    () => (current ? fetchCommunity([current.id]).then((m) => m.get(current.id)) : Promise.resolve(undefined)),
+    current?.id ?? '',
+  );
   const inRound = r.handled - (r.end - ROUND);
   const roundTotal = Math.min(ROUND, inRound + deck.length);
   const roundDone = !!current && r.handled >= r.end;
@@ -138,6 +142,7 @@ export default function VoteScreen() {
             {current.outcome ? ' · already decided, the result is hidden until you vote' : ''}
           </ThemedText>
           <BillCard bill={current} />
+          <VoteCount result={tally.data} />
           <View style={styles.actions}>
             <Button label="No" variant="no" style={{ flex: 1 }} onPress={() => vote(false)} disabled={busy} accessibilityLabel="Vote no" />
             <Button label="Yes" variant="yes" style={{ flex: 1 }} onPress={() => vote(true)} disabled={busy} accessibilityLabel="Vote yes" />

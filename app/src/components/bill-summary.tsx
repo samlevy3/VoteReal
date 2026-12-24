@@ -6,12 +6,14 @@ import { useTheme } from '@/hooks/use-theme';
 import type { Bill } from '@/lib/types';
 
 import { ExternalLink } from './external-link';
+import { ReportSummaryLink } from './report-summary';
 import { ThemedText } from './themed-text';
 
 /** Plain-language explainer: AI summary (clearly labeled) and the city's own summary. */
 export function BillSummary({ bill, compact = false }: { bill: Bill; compact?: boolean }) {
   const theme = useTheme();
-  const ai = bill.ai_summary;
+  // Hidden after several readers reported it as wrong; the official summary (if any) still shows.
+  const ai = bill.ai_hidden ? null : bill.ai_summary;
   const official = bill.official_summary;
   if (!ai && !official) return null;
 
@@ -35,9 +37,19 @@ export function BillSummary({ bill, compact = false }: { bill: Bill; compact?: b
               <Line label="If it fails" text={ai.no_means} color={theme.no} />
             </View>
           ) : null}
-          <ThemedText type="small" themeColor="textSecondary">
-            AI summary of the official text. It can contain mistakes, so check the official version.
-          </ThemedText>
+          <View style={{ gap: Spacing.one }}>
+            <ThemedText type="small" themeColor="textSecondary">
+              Written by AI from the official text. It can contain mistakes.
+            </ThemedText>
+            <View style={styles.footerLinks}>
+              <ExternalLink href={bill.source_url as `https://${string}`}>
+                <ThemedText type="small" style={{ color: theme.accent }}>
+                  Read the official text ↗
+                </ThemedText>
+              </ExternalLink>
+              <ReportSummaryLink billId={bill.id} />
+            </View>
+          </View>
         </View>
       ) : null}
 
@@ -87,4 +99,5 @@ const styles = StyleSheet.create({
   box: { borderRadius: 12, padding: Spacing.three, gap: Spacing.three },
   oneLiner: { fontSize: 17, lineHeight: 24, fontWeight: 700 },
   bulletRow: { flexDirection: 'row', gap: Spacing.two },
+  footerLinks: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.three, alignItems: 'center' },
 });

@@ -7,7 +7,7 @@ import type { Alignment, Bill, Community, CouncilVoteRow, District, ImpactArea, 
 const BILL_COLUMNS =
   'id, jurisdiction_id, file_number, title, official_title, bill_type, status, introduced_on, decided_on, outcome, source_url, documents, sponsors, ' +
   'subjects, official_summary, official_summary_label, official_summary_url, ai_summary, ' +
-  'contested, yes_count, no_count, routine, next_vote_on, next_vote_label, family_key, version_rank, impacts, subtopics';
+  'contested, yes_count, no_count, routine, next_vote_on, next_vote_label, family_key, version_rank, impacts, subtopics, ai_hidden';
 
 function unwrap<T>({ data, error }: { data: unknown; error: { message: string } | null }): T {
   if (error) throw new Error(error.message);
@@ -159,9 +159,19 @@ export function myReps(members: Member[], districtId: string | null | undefined)
 /** Aggregate VoteReal votes (only returned for bills with at least 25 voters). */
 export async function fetchCommunity(billIds: string[]): Promise<Map<string, Community>> {
   if (!billIds.length) return new Map();
-  const rows = await supabase.rpc('community_results', { p_bill_ids: billIds.slice(0, 200) })
-    .then(unwrap<{ bill_id: string; yes: number; no: number; total: number }[]>);
-  return new Map(rows.map((r) => [r.bill_id, { yes: Number(r.yes), no: Number(r.no), total: Number(r.total) }]));
+  const rows = await supabase
+    .rpc('vote_tallies', { p_bill_ids: billIds.slice(0, 200) })
+    .then(unwrap<{ bill_id: string; total: number; yes: number | null; no: number | null }[]>);
+  const num = (n: number | null) => (n === null ? null : Number(n));
+  return new Map(rows.map((r) => [r.bill_id, { total: Number(r.total), yes: num(r.yes), no: num(r.no) }]));
+}
+
+export type ReportReason = 'inaccurate' | 'missing' | 'tags' | 'unclear' | 'other';
+
+/** Flag a problem with a bill's AI summary. Reporting the same summary twice counts as done. */
+export async function reportSummary(billId: string, reason: ReportReason, note: string): Promise<void> {
+  const { error } = await supabase.from('summary_reports').insert({ bill_id: billId, reason, note: note.trim() || null });
+  if (error && error.code !== '23505') throw new Error(error.message);
 }
 
 export interface MemberDetail {

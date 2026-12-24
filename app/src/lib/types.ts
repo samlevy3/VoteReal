@@ -69,6 +69,8 @@ export interface Bill {
   /** Groups the bill directly affects, from the AI step. */
   impacts: string[];
   subtopics: string[];
+  /** AI summary hidden after reader reports, until it's regenerated. */
+  ai_hidden: boolean;
 }
 
 export interface Member {
@@ -118,10 +120,11 @@ export interface Alignment {
   contested_compared: number;
 }
 
+/** VoteReal users' votes on a bill. yes/no stay null until 10 people have voted. */
 export interface Community {
-  yes: number;
-  no: number;
   total: number;
+  yes: number | null;
+  no: number | null;
 }
 
 /** The match shown to people: contested votes once there are enough of them. */

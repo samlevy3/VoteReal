@@ -226,6 +226,46 @@ describe('schema', () => {
     await expect(as(null, `select * from community_results(array['${bill}']::uuid[])`)).rejects.toThrow(/permission denied/);
   });
 
+  it('counts votes on every bill and shows the split from 10 votes', async () => {
+    const ids = Array.from({ length: 10 }, (_, i) => `dddddddd-0000-0000-0000-${String(i).padStart(12, '0')}`);
+    await db.exec(`insert into bills (id, jurisdiction_id, external_id, file_number, title, official_title, bill_type, source_url)
+                   values ('ffffffff-0000-0000-0000-000000000001', 'sf', 'T1', 'T1', 'Tally', 't', 'Bill', 'https://x')`);
+    const bill = 'ffffffff-0000-0000-0000-000000000001';
+    for (const [i, id] of ids.slice(0, 9).entries()) await as(id, `insert into user_votes (bill_id, vote) values ('${bill}', ${i < 6})`);
+    const q = `select total::int, yes::int, no::int from vote_tallies(array['${bill}']::uuid[])`;
+    expect((await as(U1, q)).rows).toEqual([{ total: 9, yes: null, no: null }]);
+    await as(ids[9]!, `insert into user_votes (bill_id, vote) values ('${bill}', false)`);
+    expect((await as(U1, q)).rows).toEqual([{ total: 10, yes: 6, no: 4 }]);
+    await expect(as(null, q)).rejects.toThrow(/permission denied/);
+  });
+
+  it('takes reports on AI summaries, keeps them private, and hides a summary after 3 accuracy reports', async () => {
+    const bill = 'ffffffff-0000-0000-0000-000000000001';
+    await db.exec(`update bills set ai_input_hash = 'h1', ai_summary = '{"one_liner":"x"}' where id = '${bill}'`);
+    const ids = Array.from({ length: 4 }, (_, i) => `dddddddd-0000-0000-0000-${String(i).padStart(12, '0')}`);
+    const hidden = async () => (await db.query(`select ai_hidden from bills where id = '${bill}'`)).rows[0];
+    await as(ids[0]!, `insert into summary_reports (bill_id, reason) values ('${bill}', 'tags')`);
+    await as(ids[1]!, `insert into summary_reports (bill_id, reason, note) values ('${bill}', 'inaccurate', 'wrong date')`);
+    await as(ids[2]!, `insert into summary_reports (bill_id, reason) values ('${bill}', 'missing')`);
+    expect(await hidden()).toEqual({ ai_hidden: false });
+    await expect(as(ids[1]!, `insert into summary_reports (bill_id, reason) values ('${bill}', 'inaccurate')`)).rejects.toThrow(/duplicate/);
+    await expect(as(ids[3]!, `insert into summary_reports (bill_id, user_id, reason) values ('${bill}', '${U1}', 'inaccurate')`)).rejects.toThrow(/permission denied/);
+    await as(ids[3]!, `insert into summary_reports (bill_id, reason) values ('${bill}', 'inaccurate')`);
+    expect(await hidden()).toEqual({ ai_hidden: true });
+    expect((await db.query(`select count(*)::int n from summary_reports where ai_input_hash = 'h1'`)).rows[0]).toEqual({ n: 4 });
+    await expect(as(ids[1]!, `select * from summary_reports`)).rejects.toThrow(/permission denied/);
+    await expect(as(ids[1]!, `select * from summary_reports_open`)).rejects.toThrow(/permission denied/);
+  });
+
+  it('reports weekly activity to the service role only', async () => {
+    await db.exec('set role service_role');
+    const rows = (await db.query(`select active_voters::int, votes::int from weekly_activity()`)).rows as any[];
+    await db.exec('reset role');
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows[0].active_voters).toBeGreaterThan(0);
+    await expect(as(U1, `select * from weekly_activity()`)).rejects.toThrow(/permission denied/);
+  });
+
   it('lets users set their own district but not other profile fields', async () => {
     await as(U1, `update profiles set district_id = 'ward-1'`);
     expect((await as(U1, `select district_id from profiles`)).rows).toEqual([{ district_id: 'ward-1' }]);

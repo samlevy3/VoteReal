@@ -4,7 +4,7 @@ import { Alert, Pressable, RefreshControl, StyleSheet, View } from 'react-native
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BillCard } from '@/components/bill-card';
-import { CommunityResult } from '@/components/community';
+import { CommunityResult, VoteCount } from '@/components/community';
 import { ContactReps } from '@/components/contact-reps';
 import { ExternalLink } from '@/components/external-link';
 import { agreement, RollCall } from '@/components/roll-call';
@@ -93,7 +93,7 @@ export default function BillScreen() {
         </Card>
       )}
 
-      {myVote !== null ? <CommunityResult result={community} /> : null}
+      {myVote !== null ? <CommunityResult result={community} /> : <VoteCount result={community} />}
       {myVote !== null && !decided ? <ContactReps bill={bill} vote={myVote.vote} /> : null}
 
       {canSeeResult ? (

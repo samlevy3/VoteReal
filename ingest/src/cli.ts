@@ -6,6 +6,7 @@ import { SourceBlockedError } from './http.ts';
 import { anthropicBatchClient, runEnrichment } from './enrich.ts';
 import { notifyByImpact } from './impact-notices.ts';
 import { runJurisdiction } from './pipeline.ts';
+import { reportStats } from './stats.ts';
 import { sendPush } from './push.ts';
 import { SupabaseStore } from './store.ts';
 
@@ -87,6 +88,8 @@ await notifyByImpact({
   push: (m) => sendPush(m, { accessToken: process.env.EXPO_ACCESS_TOKEN }),
   notify: !flags.has('--no-notify'),
 }).catch((err) => console.log(`[impacts] skipped: ${(err as Error).message}`));
+
+await reportStats(store).catch((err) => console.log(`[stats] skipped: ${(err as Error).message}`));
 
 if (blocked.length) console.log(`blocked sources (not counted as failures): ${blocked.join(', ')}`);
 // Fail on real errors, or when no city could be read at all.

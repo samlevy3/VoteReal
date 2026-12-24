@@ -294,6 +294,7 @@ export class SupabaseStore implements Store, EnrichStore, ImpactNoticeStore {
         .update({
           ai_summary: r.summary,
           ai_subjects: r.subjects,
+          ai_hidden: false, // a new summary starts fresh; reports were about the old one
           subtopics: r.subtopics,
           impacts: r.impacts,
           ai_routine: r.routine,
@@ -428,6 +429,20 @@ export class SupabaseStore implements Store, EnrichStore, ImpactNoticeStore {
 
   async deleteTokens(tokens: string[]) {
     if (tokens.length) check(await this.db.from('push_tokens').delete().in('token', tokens), 'deleteTokens');
+  }
+
+  async weeklyActivity(weeks = 8) {
+    const { data, error } = await this.db.rpc('weekly_activity', { p_weeks: weeks });
+    if (error) throw new Error(`weeklyActivity: ${error.message}`);
+    return (data ?? []) as { week: string; active_voters: number; new_voters: number; returning_voters: number; votes: number }[];
+  }
+
+  async openReports() {
+    const rows = check(
+      await this.db.from('summary_reports_open').select('jurisdiction_id, file_number, title, reason, note, ai_hidden, about_current_summary').limit(50),
+      'openReports',
+    );
+    return rows;
   }
 
   async pendingImpactNotices(): Promise<ImpactBill[]> {
