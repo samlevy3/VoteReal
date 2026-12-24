@@ -37,8 +37,23 @@ Ceremonial items such as commendations and proclamations are filtered out. A bil
 
 ## Web app
 
-Live at **https://votereal.heysamlevy.com/**. Every push to `v2` that touches `app/` rebuilds it
-(`.github/workflows/pages.yml`). Cities show up in the app once they have bills loaded.
+Live at **https://votereal.heysamlevy.com/**, served by a Cloudflare Worker (`web/`):
+
+- Static files from the Expo web build, with app routing: every route returns the app with a 200.
+- `/bill/<id>` runs the Worker first, which swaps in that bill's title and summary for link previews
+  (looked up in Supabase, cached 5 minutes). Previews never reveal a bill's outcome.
+- `.github/workflows/deploy-web.yml` builds and deploys on every push to `v2` that touches `app/` or `web/`.
+
+Local check: `cd web && npm run build && npx wrangler dev`.
+
+### Web hosting setup (one time)
+
+1. Cloudflare → My Profile → API Tokens → Create Token → **Edit Cloudflare Workers** template. Account: your
+   account. Zone: `heysamlevy.com`. Save it as the GitHub repo secret `CLOUDFLARE_API_TOKEN`.
+2. Run **Deploy web (Cloudflare)** in Actions. Check it at `https://votereal.<your-subdomain>.workers.dev`.
+3. Cut over: delete the `votereal` CNAME in Cloudflare DNS, add
+   `"routes": [{ "pattern": "votereal.heysamlevy.com", "custom_domain": true }]` to `web/wrangler.jsonc` and push
+   (the deploy attaches the domain), then remove the custom domain in GitHub → Settings → Pages.
 
 ## Adding a city
 

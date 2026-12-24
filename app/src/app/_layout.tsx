@@ -1,10 +1,11 @@
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import { DarkTheme, DefaultTheme, router, Stack, ThemeProvider, usePathname } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { useEffect } from 'react';
-import { StyleSheet, useColorScheme, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Pressable, StyleSheet, useColorScheme, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { Colors, Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
 import { registerForPush, useNotificationRouting } from '@/lib/notifications';
 import { SessionProvider, useSession } from '@/lib/session';
 import { isConfigured } from '@/lib/supabase';
@@ -25,13 +26,26 @@ export default function RootLayout() {
 }
 
 function Root() {
-  const { session } = useSession();
+  const { session, startAnonymous } = useSession();
   const ready = session !== undefined || !isConfigured;
   const userId = session?.user.id;
 
+  // Opened from a shared link (e.g. /bill/…) without an account: start one quietly and show that page,
+  // instead of the welcome screen, which would send them to the home feed afterwards.
+  const pathname = usePathname();
+  const [deepLink] = useState(() => (pathname && pathname !== '/' && pathname !== '/sign-in' ? pathname : null));
+  const [autoFailed, setAutoFailed] = useState(false);
+  const autoStarting = isConfigured && session === null && !!deepLink && !autoFailed;
+  const started = useRef(false); // once only: startAnonymous changes identity as the session loads
   useEffect(() => {
-    if (ready) SplashScreen.hideAsync();
-  }, [ready]);
+    if (!autoStarting || started.current) return;
+    started.current = true;
+    startAnonymous().catch(() => setAutoFailed(true));
+  }, [autoStarting, startAnonymous]);
+
+  useEffect(() => {
+    if (ready && !autoStarting) SplashScreen.hideAsync();
+  }, [ready, autoStarting]);
 
   // Refresh the push token silently if permission was already granted.
   useEffect(() => {
@@ -41,20 +55,38 @@ function Root() {
   useNotificationRouting(Boolean(userId));
 
   if (!isConfigured) return <SetupNeeded />;
-  if (!ready) return null;
+  if (!ready || autoStarting) return null;
 
   return (
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Protected guard={!!session}>
         <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="bill/[id]" options={{ headerShown: true, title: '', headerBackTitle: 'Back', headerShadowVisible: false }} />
-        <Stack.Screen name="member/[id]" options={{ headerShown: true, title: '', headerBackTitle: 'Back', headerShadowVisible: false }} />
+        <Stack.Screen name="bill/[id]" options={detailOptions} />
+        <Stack.Screen name="member/[id]" options={detailOptions} />
         <Stack.Screen name="district" options={{ headerShown: true, headerBackTitle: 'Back', headerShadowVisible: false, presentation: 'modal' }} />
       </Stack.Protected>
       <Stack.Protected guard={!session}>
         <Stack.Screen name="sign-in" />
       </Stack.Protected>
     </Stack>
+  );
+}
+
+/** Detail pages. Opened from a shared link there's nothing to go back to, so offer the home feed instead. */
+const detailOptions = () => ({
+  headerShown: true,
+  title: '',
+  headerBackTitle: 'Back',
+  headerShadowVisible: false,
+  headerLeft: router.canGoBack() ? undefined : () => <HomeButton />,
+});
+
+function HomeButton() {
+  const theme = useTheme();
+  return (
+    <Pressable accessibilityRole="link" accessibilityLabel="Go to VoteReal home" onPress={() => router.replace('/')} hitSlop={8} style={{ paddingHorizontal: Spacing.two }}>
+      <ThemedText style={{ color: theme.accent, fontWeight: 600 }}>‹ VoteReal</ThemedText>
+    </Pressable>
   );
 }
 

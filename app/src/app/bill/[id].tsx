@@ -5,6 +5,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BillCard } from '@/components/bill-card';
 import { CommunityResult, VoteCount } from '@/components/community';
+import { ShareButton } from '@/components/share-button';
+import { billUrl } from '@/lib/share';
 import { ContactReps } from '@/components/contact-reps';
 import { ExternalLink } from '@/components/external-link';
 import { agreement, RollCall } from '@/components/roll-call';
@@ -94,6 +96,7 @@ export default function BillScreen() {
       )}
 
       {myVote !== null ? <CommunityResult result={community} /> : <VoteCount result={community} />}
+      <ShareButton label="Share this bill" message={`How would you vote on “${bill.title}”?`} url={billUrl(bill.id)} />
       {myVote !== null && !decided ? <ContactReps bill={bill} vote={myVote.vote} /> : null}
 
       {canSeeResult ? (
@@ -130,7 +133,8 @@ export default function BillScreen() {
         </>
       ) : null}
 
-      {bill.status ? (
+      {/* A decided bill's status ("Passed", "Enacted"…) gives away the result, so it waits for your vote too. */}
+      {bill.status && (!decided || canSeeResult) ? (
         <ThemedText type="small" themeColor="textSecondary">
           Latest status: {bill.status}
         </ThemedText>

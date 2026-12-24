@@ -8,6 +8,8 @@ import { Avatar, Button, Card, Empty, ErrorNote, Loading, Meter, Screen, Section
 import { Spacing } from '@/constants/theme';
 import { fetchAlignment, useLoad } from '@/lib/data';
 import { useSession } from '@/lib/session';
+import { ShareButton } from '@/components/share-button';
+import { SITE_URL } from '@/lib/share';
 import { matchOf, type Alignment } from '@/lib/types';
 
 export default function CouncilScreen() {
@@ -67,6 +69,7 @@ export default function CouncilScreen() {
               </ThemedText>
             </Card>
           ) : null}
+          <ShareMatches mine={mine} all={data} body={city?.body_name ?? 'council'} />
           {mine.length ? <SectionLabel>{district || !hasDistricts ? 'Your representatives' : 'Citywide members'}</SectionLabel> : null}
           {mine.map((m) => (
             <MemberRow key={m.member_id} m={m} seatLabel={m.seat === 'district' ? districtName(m.district_id) : 'Citywide'} />
@@ -82,6 +85,27 @@ export default function CouncilScreen() {
         </>
       )}
     </Screen>
+  );
+}
+
+/**
+ * "My councilmember votes like me 72% of the time." Uses your own representative when we know it,
+ * otherwise your closest match. Needs a few shared votes so the number means something.
+ */
+function ShareMatches({ mine, all, body }: { mine: Alignment[]; all: Alignment[]; body: string }) {
+  const enough = (m: Alignment) => m.active && matchOf(m).compared >= 3;
+  const pick = mine.find(enough) ?? [...all].filter(enough).sort(byMatch)[0];
+  if (!pick) return null;
+  const x = matchOf(pick);
+  const p = Math.round((x.agreed / x.compared) * 100);
+  const who = mine.includes(pick) ? `My ${pick.seat === 'district' ? 'councilmember' : 'citywide councilmember'}, ${pick.name},` : pick.name;
+  return (
+    <ShareButton
+      label="Share my matches"
+      variant="secondary"
+      message={`${who} votes like me ${p}% of the time on the ${body} (${x.compared} votes compared). Who votes like you?`}
+      url={`${SITE_URL}/`}
+    />
   );
 }
 

@@ -7,6 +7,8 @@ import { CityPicker } from '@/components/city-picker';
 import { FilterBar, filterCount, NO_FILTERS, topicQuery, type Filters } from '@/components/filters';
 import { useSubtopics } from '@/components/subject-filter';
 import { CommunityResult, VoteCount } from '@/components/community';
+import { ShareButton } from '@/components/share-button';
+import { billUrl } from '@/lib/share';
 import { ContactReps } from '@/components/contact-reps';
 import { agreement, TallyBar } from '@/components/roll-call';
 import { ThemedText } from '@/components/themed-text';
@@ -174,6 +176,7 @@ function RevealPanel({ reveal, bodyName, onNext }: { reveal: Reveal; bodyName: s
         <CommunityResult result={reveal.community} compact />
         <ContactReps bill={bill} vote={vote} />
         <Button label="Next bill" onPress={onNext} />
+        <ShareButton label="Ask a friend how they’d vote" message={`How would you vote on “${bill.title}”?`} url={billUrl(bill.id)} />
       </Card>
     );
   }
@@ -201,6 +204,7 @@ function RevealPanel({ reveal, bodyName, onNext }: { reveal: Reveal; bodyName: s
         />
         <Button label="Next bill" style={{ flex: 1 }} onPress={onNext} />
       </View>
+      <ShareButton label="Ask a friend how they’d vote" message={`How would you vote on “${bill.title}”?`} url={billUrl(bill.id)} />
     </Card>
   );
 }

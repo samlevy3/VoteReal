@@ -1,0 +1,25 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "votereal",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "account_id": "201181f90b2aa8cd0493f6b862e63113",
+  "assets": {
+    "directory": "../app/dist",
+    "binding": "ASSETS",
+    // Any path that isn't a file gets the app (index.html) with a 200, so app routes work and link bots see a real page.
+    "not_found_handling": "single-page-application",
+    // Bill pages go through the Worker first, to add that bill's link preview.
+    "run_worker_first": ["/bill/*"]
+  },
+  // Test address until cutover; then add: "routes": [{ "pattern": "votereal.heysamlevy.com", "custom_domain": true }]
+  "workers_dev": true,
+  "vars": {
+    "SUPABASE_URL": "https://oxzbaxrtdiwgpsjxmpxy.supabase.co",
+    // Publishable key: public by design (row-level security limits it to public data).
+    "SUPABASE_KEY": "sb_publishable_U7zdIWZjuSs2xXQMY2QAng_1QnSyuoE",
+    "SITE_URL": "https://votereal.heysamlevy.com"
+  },
+  "observability": { "enabled": true },
+  "send_metrics": false
+}

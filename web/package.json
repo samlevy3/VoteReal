@@ -1,0 +1,24 @@
+{
+  "name": "votereal-web",
+  "private": true,
+  "type": "module",
+  "description": "Serves the web app on Cloudflare: app routing with 200s, and per-bill link previews.",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "cd ../app && npx expo export -p web && cd ../web && tsx scripts/inject-home-head.ts ../app/dist",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261223.1",
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.177.0"
+  }
+}
