@@ -86,7 +86,7 @@ function ReportSheet({ billId, visible, onClose, onSent }: { billId: string; vis
             </Pressable>
           </View>
           <ThemedText themeColor="textSecondary">
-            Reports go to the person who runs VoteReal. If several people say a summary is wrong, it’s hidden until it’s fixed.
+            Reports go to the person who runs VoteReal. If several signed-in people say a summary is wrong, it’s hidden until it’s fixed.
           </ThemedText>
 
           <View accessibilityRole="radiogroup" style={{ gap: Spacing.two }}>

@@ -17,8 +17,9 @@ grant execute on function public.vote_tallies(uuid[]) to authenticated;
 
 
 -- 2. Reader reports on AI summaries. People can file reports but not read them; review them in the dashboard
---    (view summary_reports_open). Three "wrong"/"missing" reports on the current summary hide it, and the app
---    falls back to the official summary until the summary is regenerated.
+--    (view summary_reports_open). Three "wrong"/"missing" reports from signed-in (non-anonymous) users on the
+--    current summary hide it, and the app falls back to the official summary until it's regenerated.
+--    Anonymous reports are kept for review but don't count, since anonymous accounts are free to make.
 alter table public.bills add column ai_hidden boolean not null default false;
 
 create table public.summary_reports (
@@ -58,7 +59,9 @@ begin
      and not b.ai_hidden
      and (select count(distinct r.user_id)
             from public.summary_reports r
+            join auth.users u on u.id = r.user_id
            where r.bill_id = b.id
+             and not coalesce(u.is_anonymous, false)
              and r.ai_input_hash is not distinct from b.ai_input_hash
              and r.reason in ('inaccurate', 'missing')
              and r.resolved_at is null) >= 3;

@@ -13,7 +13,7 @@ const SUPABASE_STUB = `
   create role authenticated nologin;
   create role service_role nologin bypassrls;
   create schema auth;
-  create table auth.users (id uuid primary key);
+  create table auth.users (id uuid primary key, is_anonymous boolean not null default false);
   create function auth.uid() returns uuid language sql stable as
     $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
   grant usage on schema auth to anon, authenticated;
@@ -244,6 +244,11 @@ describe('schema', () => {
     await db.exec(`update bills set ai_input_hash = 'h1', ai_summary = '{"one_liner":"x"}' where id = '${bill}'`);
     const ids = Array.from({ length: 4 }, (_, i) => `dddddddd-0000-0000-0000-${String(i).padStart(12, '0')}`);
     const hidden = async () => (await db.query(`select ai_hidden from bills where id = '${bill}'`)).rows[0];
+    // Anonymous accounts' reports are recorded but never count toward hiding.
+    const anon = ['dddddddd-0000-0000-0000-0000000000a1', 'dddddddd-0000-0000-0000-0000000000a2', 'dddddddd-0000-0000-0000-0000000000a3'];
+    await db.exec(`insert into auth.users (id, is_anonymous) values ${anon.map((id) => `('${id}', true)`).join(',')}`);
+    for (const id of anon) await as(id, `insert into summary_reports (bill_id, reason) values ('${bill}', 'inaccurate')`);
+    expect(await hidden()).toEqual({ ai_hidden: false });
     await as(ids[0]!, `insert into summary_reports (bill_id, reason) values ('${bill}', 'tags')`);
     await as(ids[1]!, `insert into summary_reports (bill_id, reason, note) values ('${bill}', 'inaccurate', 'wrong date')`);
     await as(ids[2]!, `insert into summary_reports (bill_id, reason) values ('${bill}', 'missing')`);
@@ -252,7 +257,7 @@ describe('schema', () => {
     await expect(as(ids[3]!, `insert into summary_reports (bill_id, user_id, reason) values ('${bill}', '${U1}', 'inaccurate')`)).rejects.toThrow(/permission denied/);
     await as(ids[3]!, `insert into summary_reports (bill_id, reason) values ('${bill}', 'inaccurate')`);
     expect(await hidden()).toEqual({ ai_hidden: true });
-    expect((await db.query(`select count(*)::int n from summary_reports where ai_input_hash = 'h1'`)).rows[0]).toEqual({ n: 4 });
+    expect((await db.query(`select count(*)::int n from summary_reports where ai_input_hash = 'h1'`)).rows[0]).toEqual({ n: 7 });
     await expect(as(ids[1]!, `select * from summary_reports`)).rejects.toThrow(/permission denied/);
     await expect(as(ids[1]!, `select * from summary_reports_open`)).rejects.toThrow(/permission denied/);
   });
