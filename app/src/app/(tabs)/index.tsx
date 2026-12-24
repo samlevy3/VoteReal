@@ -4,7 +4,8 @@ import { Alert, RefreshControl, StyleSheet, View } from 'react-native';
 
 import { BillCard } from '@/components/bill-card';
 import { CityPicker } from '@/components/city-picker';
-import { ImpactFilter, SubjectFilter, SubtopicFilter } from '@/components/subject-filter';
+import { FilterBar, filterCount, NO_FILTERS, topicQuery, type Filters } from '@/components/filters';
+import { useSubtopics } from '@/components/subject-filter';
 import { CommunityResult } from '@/components/community';
 import { ContactReps } from '@/components/contact-reps';
 import { agreement, TallyBar } from '@/components/roll-call';
@@ -18,27 +19,28 @@ import type { Bill, Community } from '@/lib/types';
 
 type Reveal = { bill: Bill; vote: boolean; detail: BillDetail | null; community?: Community };
 
-const SPLIT = '__contested';
 /** Bills per round: a short, finishable set instead of the whole backlog. */
 const ROUND = 10;
 
 export default function VoteScreen() {
   const { city, session } = useSession();
   const cityId = city?.id;
-  const [filter, setFilter] = useState<string | null>(null);
-  const [includeRoutine, setIncludeRoutine] = useState(false);
-  const [subtopic, setSubtopic] = useState<string | null>(null);
-  const [impact, setImpact] = useState<string | null>(null);
-  const subject = filter === SPLIT ? null : filter;
-  const feedKey = `${cityId ?? ''}|${filter ?? ''}|${subtopic ?? ''}|${impact ?? ''}|${includeRoutine}`;
+  const [filters, setFiltersState] = useState<Filters>(NO_FILTERS);
+  const subtopicRows = useSubtopics();
+  const topics = topicQuery(filters, subtopicRows);
+  const feedKey = `${cityId ?? ''}|${JSON.stringify(topics)}|${filters.impacts.join()}|${filters.split}|${filters.routine}`;
   const feed = useLoad(
     () =>
       cityId
-        ? fetchFeed(cityId, { subject, subtopic, impact, contestedOnly: filter === SPLIT, includeRoutine })
+        ? fetchFeed(cityId, { ...topics, impacts: filters.impacts, contestedOnly: filters.split, includeRoutine: filters.routine })
         : Promise.resolve([]),
     feedKey,
   );
-  const filtered = !!(filter || subtopic || impact);
+  const filtered = filterCount(filters) > 0;
+  const setFilters = (f: Filters) => {
+    setFiltersState(f);
+    setReveal(null);
+  };
   const [skipped, setSkipped] = useState<string[]>([]);
   // Progress through the current round; resets when the city or filters change.
   const [round, setRound] = useState({ key: feedKey, handled: 0, end: ROUND });
@@ -93,17 +95,7 @@ export default function VoteScreen() {
         </ThemedText>
       </View>
       <CityPicker />
-      <SubjectFilter
-        value={filter}
-        extra={[{ id: SPLIT, label: 'Split votes' }]}
-        onChange={(s) => {
-          setFilter(s);
-          setSubtopic(null);
-          setReveal(null);
-        }}
-      />
-      {subject ? <SubtopicFilter subject={subject} value={subtopic} onChange={(s) => (setSubtopic(s), setReveal(null))} /> : null}
-      <ImpactFilter value={impact} onChange={(s) => (setImpact(s), setReveal(null))} />
+      <FilterBar value={filters} onChange={setFilters} voteOptions />
     </View>
   );
 
@@ -132,18 +124,10 @@ export default function VoteScreen() {
           title={filtered ? 'Nothing left here' : "You're all caught up"}
           body={filtered ? 'Try another filter, or show everything.' : "New bills show up here as they're introduced. Pull down to refresh."}>
           {filtered ? (
-            <Button
-              label="Show everything"
-              variant="secondary"
-              onPress={() => {
-                setFilter(null);
-                setSubtopic(null);
-                setImpact(null);
-              }}
-            />
+            <Button label="Clear filters" variant="secondary" onPress={() => setFilters(NO_FILTERS)} />
           ) : null}
-          {!includeRoutine ? (
-            <Button label="Show routine items too" variant="ghost" onPress={() => setIncludeRoutine(true)} />
+          {!filters.routine ? (
+            <Button label="Show routine items too" variant="ghost" onPress={() => setFilters({ ...filters, routine: true })} />
           ) : null}
           <Button label="See your votes" variant="secondary" onPress={() => router.navigate('/history')} />
         </Empty>
@@ -162,11 +146,6 @@ export default function VoteScreen() {
               setSkipped((s) => [...s.filter((x) => x !== current.id), current.id]);
               advance();
             }} disabled={busy} />
-          <Button
-            label={includeRoutine ? 'Hide routine items (renamings, deadline extensions…)' : 'Show routine items too'}
-            variant="ghost"
-            onPress={() => setIncludeRoutine((r) => !r)}
-          />
         </>
       )}
     </Screen>

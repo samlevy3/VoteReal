@@ -4,9 +4,10 @@ import { Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 
 import { OutcomePill } from '@/components/bill-card';
 import { CityPicker } from '@/components/city-picker';
-import { BillTags, SubjectFilter } from '@/components/subject-filter';
+import { FilterBar, matchesFilters, NO_FILTERS, type Filters } from '@/components/filters';
+import { BillTags, useSubtopics } from '@/components/subject-filter';
 import { ThemedText } from '@/components/themed-text';
-import { Card, Empty, ErrorNote, formatDate, Loading, Pill, Screen, SectionLabel } from '@/components/ui';
+import { Button, Card, Empty, ErrorNote, formatDate, Loading, Pill, Screen, SectionLabel } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { fetchHistory, useLoad, type HistoryItem } from '@/lib/data';
 import { useSession } from '@/lib/session';
@@ -15,9 +16,10 @@ export default function HistoryScreen() {
   const { city } = useSession();
   const cityId = city?.id;
   const history = useLoad(() => (cityId ? fetchHistory(cityId) : Promise.resolve([])), cityId ?? '');
-  const [subject, setSubject] = useState<string | null>(null);
+  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  const subtopicRows = useSubtopics();
   const all = history.data ?? [];
-  const items = subject ? all.filter((i) => (i.bills.subjects ?? []).includes(subject)) : all;
+  const items = all.filter((i) => matchesFilters(i.bills, filters, subtopicRows));
   const waiting = items.filter((i) => !i.bills.outcome);
   const decided = items.filter((i) => i.bills.outcome);
   const matches = decided.filter((i) => i.vote === (i.bills.outcome === 'passed')).length;
@@ -28,14 +30,16 @@ export default function HistoryScreen() {
         My votes
       </ThemedText>
       <CityPicker />
-      {all.length ? <SubjectFilter value={subject} onChange={setSubject} /> : null}
+      {all.length ? <FilterBar value={filters} onChange={setFilters} /> : null}
       {history.error ? <ErrorNote message={history.error} onRetry={history.reload} /> : null}
       {history.data === undefined ? (
         <Loading />
       ) : all.length === 0 ? (
         <Empty title="No votes yet" body={`Vote on ${city?.name ?? 'your city'}'s bills and they'll show up here.`} />
       ) : items.length === 0 ? (
-        <Empty title="No votes on this topic yet" />
+        <Empty title="No votes match these filters">
+          <Button label="Clear filters" variant="secondary" onPress={() => setFilters(NO_FILTERS)} />
+        </Empty>
       ) : (
         <>
           {decided.length ? (

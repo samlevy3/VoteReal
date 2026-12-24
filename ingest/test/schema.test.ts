@@ -153,16 +153,16 @@ describe('schema', () => {
     `);
     const titles = async (sql: string) => (await as(U2, sql)).rows.map((r: any) => r.title);
     // A close, freshly decided vote outranks a bill that's merely pending in committee...
-    expect(await titles(`select title from bill_feed('dc')`)).toEqual(['Contested', 'Upcoming', 'Unanimous']);
+    expect(await titles(`select title from bill_feed('dc', p_subjects => null)`)).toEqual(['Contested', 'Upcoming', 'Unanimous']);
     // ...but a bill with a vote coming up goes first.
     await db.exec(`update bills set next_vote_on = current_date + 6, next_vote_label = 'On the agenda' where id = 'cccccccc-0000-0000-0000-000000000003'`);
-    expect(await titles(`select title from bill_feed('dc', p_contested_only => true)`)).toEqual(['Contested']);
-    expect(await titles(`select title from bill_feed('dc')`)).toEqual(['Upcoming', 'Contested', 'Unanimous']);
-    expect(await titles(`select title from bill_feed('dc', p_include_routine => true)`)).toEqual(['Upcoming', 'Contested', 'Unanimous', 'Street naming']);
+    expect(await titles(`select title from bill_feed('dc', p_subjects => null, p_contested_only => true)`)).toEqual(['Contested']);
+    expect(await titles(`select title from bill_feed('dc', p_subjects => null)`)).toEqual(['Upcoming', 'Contested', 'Unanimous']);
+    expect(await titles(`select title from bill_feed('dc', p_subjects => null, p_include_routine => true)`)).toEqual(['Upcoming', 'Contested', 'Unanimous', 'Street naming']);
     const c = await as(null, `select contested, routine from bills where id = 'cccccccc-0000-0000-0000-000000000002'`);
     expect(c.rows[0]).toEqual({ contested: true, routine: false });
     await db.exec(`update bills set ai_routine = false where id = 'cccccccc-0000-0000-0000-000000000004'`);
-    expect(await titles(`select title from bill_feed('dc')`)).toContain('Street naming'); // AI overrides the rule
+    expect(await titles(`select title from bill_feed('dc', p_subjects => null)`)).toContain('Street naming'); // AI overrides the rule
   });
 
   it('seeds impact areas and subtopics exactly as taxonomy.ts defines them', async () => {
@@ -180,19 +180,27 @@ describe('schema', () => {
         ('eeeeeeee-0000-0000-0000-000000000003', 'sf', 'G3', 'E3', 'Porch', 't', 'Bill', 'https://x', current_date - 9, 'porch', 0),
         ('eeeeeeee-0000-0000-0000-000000000004', 'sf', 'G4', 'E4', 'Solo', 't', 'Bill', 'https://x', current_date - 2, null, 0);
     `);
-    const titles = async (u: string) => (await as(u, `select title from bill_feed('sf')`)).rows.map((r: any) => r.title).sort();
+    const titles = async (u: string) => (await as(u, `select title from bill_feed('sf', p_subjects => null)`)).rows.map((r: any) => r.title).sort();
     expect(await titles(U1)).toEqual(['Porch', 'Solo']);
     await as(U1, `insert into user_votes (bill_id, vote) values ('eeeeeeee-0000-0000-0000-000000000002', true)`);
     expect(await titles(U1)).toEqual(['Solo']);
     expect(await titles(U2)).toEqual(['Porch', 'Solo']);
   });
 
-  it('filters the feed by impact and subtopic', async () => {
-    await db.exec(`update bills set impacts = '{renters}', subtopics = '{rent_tenants}' where id = 'eeeeeeee-0000-0000-0000-000000000004'`);
-    const t = async (sql: string) => (await as(U2, sql)).rows.map((r: any) => r.title);
-    expect(await t(`select title from bill_feed('sf', p_impact => 'renters')`)).toEqual(['Solo']);
-    expect(await t(`select title from bill_feed('sf', p_subtopic => 'rent_tenants')`)).toEqual(['Solo']);
-    expect(await t(`select title from bill_feed('sf', p_impact => 'seniors')`)).toEqual([]);
+  it('filters the feed by several topics, subtopics and groups', async () => {
+    await db.exec(`
+      update bills set ai_subjects = '{housing}', impacts = '{renters}', subtopics = '{rent_tenants}' where id = 'eeeeeeee-0000-0000-0000-000000000004';
+      update bills set ai_subjects = '{transportation}', impacts = '{drivers}', subtopics = '{parking}' where id = 'eeeeeeee-0000-0000-0000-000000000003';
+    `);
+    const t = async (args: string) =>
+      (await as(U2, `select title from bill_feed('sf'${args || ', p_subjects => null'})`)).rows.map((r: any) => r.title).sort();
+    expect(await t(``)).toEqual(['Porch', 'Solo']);
+    expect(await t(`, p_subjects => '{housing,transportation}'`)).toEqual(['Porch', 'Solo']);
+    expect(await t(`, p_subjects => '{transportation}', p_subtopics => '{rent_tenants}'`)).toEqual(['Porch', 'Solo']);
+    expect(await t(`, p_subtopics => '{parking}'`)).toEqual(['Porch']);
+    expect(await t(`, p_impacts => '{renters,seniors}'`)).toEqual(['Solo']);
+    expect(await t(`, p_subjects => '{transportation}', p_impacts => '{renters}'`)).toEqual([]);
+    expect(await t(`, p_subjects => '{}', p_impacts => '{}'`)).toEqual(['Porch', 'Solo']);
   });
 
   it('reports contested alignment separately and by subject', async () => {

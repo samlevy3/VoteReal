@@ -15,11 +15,11 @@ function unwrap<T>({ data, error }: { data: unknown; error: { message: string } 
 }
 
 export interface FeedOptions {
-  subject?: string | null;
+  subjects?: string[];
+  subtopics?: string[];
+  impacts?: string[];
   contestedOnly?: boolean;
   includeRoutine?: boolean;
-  impact?: string | null;
-  subtopic?: string | null;
 }
 
 /**
@@ -30,11 +30,11 @@ export async function fetchFeed(jurisdictionId: string, o: FeedOptions = {}): Pr
   return supabase
     .rpc('bill_feed', {
       p_jurisdiction: jurisdictionId,
-      p_subject: o.subject ?? null,
+      p_subjects: o.subjects?.length ? o.subjects : null,
+      p_subtopics: o.subtopics?.length ? o.subtopics : null,
+      p_impacts: o.impacts?.length ? o.impacts : null,
       p_contested_only: !!o.contestedOnly,
       p_include_routine: !!o.includeRoutine,
-      p_impact: o.impact ?? null,
-      p_subtopic: o.subtopic ?? null,
     })
     .select(BILL_COLUMNS)
     .then(unwrap<Bill[]>);
