@@ -68,7 +68,7 @@ export function ForAgainst({ bill, defaultOpen = false }: { bill: Bill; defaultO
           <View style={styles.links}>
             {report ? (
               <ExternalLink href={report.url as `https://${string}`}>
-                <ThemedText type="small" style={{ color: theme.accent }}>
+                <ThemedText type="linkPrimary">
                   Read the committee report ↗
                 </ThemedText>
               </ExternalLink>

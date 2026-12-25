@@ -206,6 +206,22 @@ export async function fetchMemberDetail(memberId: string): Promise<MemberDetail>
   };
 }
 
+/** For the welcome screen: a recent bill the council split on, the closest vote first. Never says how it came out. */
+export async function fetchSampleBill(): Promise<Bill | null> {
+  const rows = await supabase
+    .from('bills')
+    .select(BILL_COLUMNS)
+    .eq('contested', true)
+    .eq('routine', false)
+    .eq('ai_hidden', false)
+    .not('outcome', 'is', null)
+    .not('ai_summary', 'is', null)
+    .order('decided_on', { ascending: false })
+    .limit(12)
+    .then(unwrap<Bill[]>);
+  return [...rows].sort((a, b) => Math.abs(a.yes_count - a.no_count) - Math.abs(b.yes_count - b.no_count))[0] ?? null;
+}
+
 export async function castVote(billId: string, vote: boolean) {
   const updated = await supabase.from('user_votes').update({ vote }).eq('bill_id', billId).select('bill_id');
   if (updated.error) throw new Error(updated.error.message);

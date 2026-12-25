@@ -4,11 +4,15 @@ import { type ComponentProps } from 'react';
 
 type Props = Omit<ComponentProps<typeof Link>, 'href'> & { href: Href & string };
 
-export function ExternalLink({ href, ...rest }: Props) {
+/** 44px tall, so it's easy to tap. On the web a link is inline unless told otherwise. */
+const target = { paddingVertical: 12, ...(process.env.EXPO_OS === 'web' ? { display: 'flex' as const } : {}) };
+
+export function ExternalLink({ href, style, ...rest }: Props) {
   return (
     <Link
       target="_blank"
       {...rest}
+      style={[target, style]}
       href={href}
       onPress={async (event) => {
         if (process.env.EXPO_OS !== 'web') {

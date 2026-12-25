@@ -1,11 +1,13 @@
+import { router } from 'expo-router';
 import { useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, StyleSheet, TextInput, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
-import { Button } from '@/components/ui';
+import { Button, Card } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { castVote, fetchSampleBill, useLoad } from '@/lib/data';
 import { useSession } from '@/lib/session';
 import { continueWithGoogle, googleAuthEnabled } from '@/lib/google';
 import { emailAuthEnabled } from '@/lib/supabase';
@@ -18,6 +20,16 @@ export default function SignIn() {
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const sample = useLoad(fetchSampleBill, 'sample').data;
+
+  /** Their first vote: start an account quietly, record it, and show how the council voted. */
+  const tryIt = (id: string, vote: boolean) =>
+    run(async () => {
+      await startAnonymous();
+      await castVote(id, vote);
+      router.push({ pathname: '/bill/[id]', params: { id } });
+    });
 
   async function run(fn: () => Promise<void>, next?: () => void) {
     setBusy(true);
@@ -38,7 +50,8 @@ export default function SignIn() {
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: theme.background }]}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.wrap}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+        <ScrollView contentContainerStyle={styles.wrap} keyboardShouldPersistTaps="handled">
         <View style={{ gap: Spacing.two }}>
           <ThemedText type="title" accessibilityRole="header">
             VoteReal
@@ -48,6 +61,25 @@ export default function SignIn() {
             {jurisdictions.length ? ` Now in ${jurisdictions.map((j) => j.name).join(', ')}.` : ''}
           </ThemedText>
         </View>
+
+        {mode === 'start' && sample?.ai_summary ? (
+          <Card style={{ gap: Spacing.three }}>
+            <ThemedText type="small" themeColor="textSecondary">
+              Try a real one. The council was split on this bill.
+            </ThemedText>
+            <View style={{ gap: Spacing.one }}>
+              <ThemedText style={{ fontSize: 19, lineHeight: 25, fontWeight: 700 }}>{sample.title}</ThemedText>
+              <ThemedText>{sample.ai_summary.one_liner}</ThemedText>
+              <ThemedText type="small" themeColor="textSecondary">
+                Summary written by AI from the official text.
+              </ThemedText>
+            </View>
+            <View style={{ flexDirection: 'row', gap: Spacing.two }}>
+              <Button label="No" variant="no" style={{ flex: 1 }} disabled={busy} onPress={() => tryIt(sample.id, false)} accessibilityLabel="Vote no" />
+              <Button label="Yes" variant="yes" style={{ flex: 1 }} disabled={busy} onPress={() => tryIt(sample.id, true)} accessibilityLabel="Vote yes" />
+            </View>
+          </Card>
+        ) : null}
 
         <View style={{ gap: Spacing.three }}>
           {mode === 'start' ? (
@@ -100,6 +132,7 @@ export default function SignIn() {
             </ThemedText>
           ) : null}
         </View>
+        </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -107,6 +140,6 @@ export default function SignIn() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
-  wrap: { flex: 1, justifyContent: 'space-between', padding: Spacing.four, maxWidth: 520, width: '100%', alignSelf: 'center' },
+  wrap: { flexGrow: 1, gap: Spacing.four, justifyContent: 'space-between', padding: Spacing.four, maxWidth: 520, width: '100%', alignSelf: 'center' },
   input: { borderWidth: 1, borderRadius: 12, paddingHorizontal: Spacing.three, paddingVertical: 14, fontSize: 17 },
 });

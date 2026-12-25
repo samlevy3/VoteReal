@@ -60,7 +60,7 @@ export function ContactReps({ bill, vote }: { bill: Bill; vote: boolean }) {
         Tell your {city.member_noun.toLowerCase()}s
       </ThemedText>
       {hasDistricts && !district ? (
-        <Pressable accessibilityRole="button" onPress={() => router.push('/district')}>
+        <Pressable accessibilityRole="button" onPress={() => router.push('/district')} style={{ minHeight: 44, justifyContent: 'center' }}>
           <ThemedText type="linkPrimary">Find your {districtNoun} to see who represents you →</ThemedText>
         </Pressable>
       ) : null}

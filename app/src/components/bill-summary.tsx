@@ -77,7 +77,7 @@ function OfficialSummary({ bill, startCollapsed }: { bill: Bill; startCollapsed:
   const label = bill.official_summary_label ?? 'Official summary';
   return (
     <View style={{ gap: Spacing.one }}>
-      <Pressable onPress={() => setOpen((o) => !o)} accessibilityRole="button" hitSlop={8}>
+      <Pressable onPress={() => setOpen((o) => !o)} accessibilityRole="button" accessibilityState={{ expanded: open }} style={{ minHeight: 44, justifyContent: 'center' }}>
         <ThemedText type="smallBold">
           {label} {open ? '▾' : '▸'}
         </ThemedText>

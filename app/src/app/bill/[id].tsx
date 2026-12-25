@@ -124,6 +124,7 @@ export default function BillScreen() {
               <Pressable
                 key={v.id}
                 accessibilityRole="link"
+                style={{ minHeight: 44, justifyContent: 'center' }}
                 onPress={() => router.push({ pathname: '/bill/[id]', params: { id: v.id } })}>
                 <ThemedText type="linkPrimary">
                   {v.file_number} · {v.title}
@@ -149,7 +150,7 @@ export default function BillScreen() {
           <Card>
             {docs.slice(0, 12).map((d) => (
               <ExternalLink key={d.url} href={d.url as `https://${string}`}>
-                <ThemedText type="linkPrimary">{d.label} ↗</ThemedText>
+                <ThemedText type="linkPrimary">{d.label.trim()} ↗</ThemedText>
               </ExternalLink>
             ))}
             {docs.length < bill.documents.length ? (

@@ -1,14 +1,14 @@
 // AI enrichment: plain-language summaries and subject tags, generated once per bill version
 // with Claude Haiku through the Message Batches API (half price; results arrive within minutes to hours).
 import { checkedStance, MAX_RECORD_CHARS, namedIn } from './record.ts';
-import { IMPACT_HINTS, IMPACT_IDS, isImpact, isSubtopic, SUBTOPIC_IDS, SUBTOPICS, subtopicParent, type ImpactId, type SubtopicId } from './taxonomy.ts';
+import { IMPACT_HINTS, IMPACT_IDS, IMPACT_WORDS, isImpact, isSubtopic, SUBTOPIC_IDS, SUBTOPICS, subtopicParent, type ImpactId, type SubtopicId } from './taxonomy.ts';
 import { createHash } from 'node:crypto';
 
 import { isSubject, SUBJECT_IDS, SUBJECTS, type SubjectId } from './subjects.ts';
 
 export const AI_MODEL = 'claude-haiku-5-5';
 /** Bump when the prompt or schema changes; every bill is regenerated on the next run. */
-export const PROMPT_VERSION = 'v7';
+export const PROMPT_VERSION = 'v8';
 /** Bump when only the hearing-record rules change. */
 export const RECORD_VERSION = 'r2';
 const MAX_TEXT_CHARS = 40_000; // ~10k tokens of bill text, well under the 100k price threshold
@@ -80,8 +80,6 @@ export interface EnrichStore {
   finishBatch(id: string, status: 'done' | 'failed', error?: string): Promise<void>;
   enrichCandidates(): Promise<EnrichCandidate[]>;
   saveAi(billId: string, r: AiResult & { model: string; inputHash: string }): Promise<void>;
-  /** Hearing record texts, to check names in results collected on a later run. */
-  recordTexts(billIds: string[]): Promise<Map<string, { text: string; fileNumber: string }>>;
 }
 
 /** The slice of the Anthropic batch API we use; easy to fake in tests. */
@@ -108,16 +106,17 @@ Rules:
   fiscal note alone does not count. Use government only for how government itself works (elections, ethics,
   agencies, council rules, public records), not just because an agency carries the bill out.
 - Pick 0-4 subtopics, only from under the subjects you chose.
-- Pick 0-3 impacts: only groups the bill is specifically aimed at, judged by what the text actually does. Most bills
-  have 0-2. A group counts only if a reader in that group would be noticeably more affected than other residents.
-  Never add a group because it could conceivably be touched, and never to round out the list. Leave impacts empty
-  for internal government matters, contracts, property deals, and ceremonial items.
+- Pick 0-3 impacts: groups whose own rights, costs, benefits or duties the bill changes directly. Most bills have 0 or 1.
+  For each, copy a quote of 3 to 25 words, exactly as written in the bill text or official summary, that names the group
+  as the one the rule applies to. If you can't find such words, leave the group out. A passing mention, a definition, a
+  funding source or a likely side effect doesn't count. Leave impacts empty for internal government matters, contracts,
+  and ceremonial items.
 - Mark routine = true only for ceremonial or housekeeping items with little policy effect: naming or designating places,
   extending a deadline or property-disposition authority, confirming appointments, accepting grants, or technical corrections.
 - tradeoffs: from the bill text only. "does" lists the main things the bill would achieve and for whom; "costs" lists the
   real burdens: money, taxes or fees, new duties, lost rights or options, and who bears them. Give the same number of
   items on each side, 1 to 3, each one short sentence. Leave out procedure and filler (effective dates, expiry dates,
-  fiscal impact statements, notice formalities). Don't list the same provision on both sides. Name no organizations or
+  fiscal impact statements, notice formalities), and never comment on what the text leaves out. Don't list the same provision on both sides. Name no organizations or
   people, quote no one, predict nothing the text doesn't state, and never say whether the bill is a good idea. If there
   is no real burden to name, or the item is ceremonial or purely technical, return empty lists.
 - record: only when a committee report excerpt is provided. List EVERY witness and commenter in the report, one entry each,
@@ -154,7 +153,14 @@ const TOOL = {
       },
       impacts: {
         type: 'array',
-        items: { type: 'string', enum: IMPACT_IDS },
+        items: {
+          type: 'object',
+          properties: {
+            group: { type: 'string', enum: IMPACT_IDS },
+            quote: { type: 'string', description: 'Words copied exactly from the bill text or official summary that name this group.' },
+          },
+          required: ['group', 'quote'],
+        },
         maxItems: 3,
         description: `Groups the bill is specifically aimed at (usually 0-2). Allowed, with what counts: ${IMPACT_IDS.map((s) => `${s} = ${IMPACT_HINTS[s]}`).join('; ')}.`,
       },
@@ -214,6 +220,9 @@ export function hasEnoughText(c: EnrichCandidate): boolean {
   return (c.officialSummary?.length ?? 0) >= 80 || (c.text?.length ?? 0) >= 400;
 }
 
+/** What a quote may come from: not the hearing record, where witnesses mention anyone. */
+const officialText = (c: EnrichCandidate) => [c.title, c.officialTitle, c.officialSummary, c.text].filter(Boolean).join('\n');
+
 export function inputFor(c: EnrichCandidate): string {
   const parts = [
     `City: ${c.jurisdictionName} (${c.bodyName})`,
@@ -256,7 +265,7 @@ const sentence = (v: unknown, max: number) => {
 };
 
 /** Validate and normalize the model's tool input. Returns null if unusable. */
-export function parseAiOutput(content: unknown[], recordText: string | null = null, fileNumber = ''): AiResult | null {
+export function parseAiOutput(content: unknown[], recordText: string | null = null, fileNumber = '', sourceText = ''): AiResult | null {
   const block = content.find((b): b is { type: 'tool_use'; name: string; input: Record<string, unknown> } =>
     typeof b === 'object' && b !== null && (b as { type?: string }).type === 'tool_use' && (b as { name?: string }).name === TOOL_NAME,
   );
@@ -278,7 +287,7 @@ export function parseAiOutput(content: unknown[], recordText: string | null = nu
     [...new Set((Array.isArray(v) ? v : []).filter((s): s is T => typeof s === 'string' && ok(s)))].slice(0, max);
   // A subtopic only counts under a subject the bill was tagged with.
   const subtopics = pick(i.subtopics, isSubtopic, 4).filter((s) => subjects.includes(subtopicParent(s)));
-  const impacts = pick(i.impacts, isImpact, 3);
+  const impacts = parseImpacts(i.impacts, sourceText);
   return {
     summary,
     subjects,
@@ -290,10 +299,30 @@ export function parseAiOutput(content: unknown[], recordText: string | null = nu
   };
 }
 
-/** Balanced by construction: both sides are cut to the shorter one. Empty means none. */
+const squash = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, '');
+
+/** A group is tagged only when its quote really is in the official text and names that group. */
+export function parseImpacts(v: unknown, sourceText: string): ImpactId[] {
+  const source = squash(sourceText); // no spaces or hyphens, so PDF line breaks don't matter
+  const out = new Set<ImpactId>();
+  for (const x of Array.isArray(v) ? v : []) {
+    const o = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>;
+    if (typeof o.group !== 'string' || !isImpact(o.group) || typeof o.quote !== 'string') continue;
+    const quote = squash(o.quote);
+    if (quote.length >= 10 && source.includes(quote) && IMPACT_WORDS[o.group].test(`${o.quote} `)) out.add(o.group);
+  }
+  return [...out].slice(0, 3);
+}
+
+/** Points about paperwork rather than the policy. */
+const FILLER =
+  /\bexpires?\b|\btakes? effect\b|left blank|225 days|90 days after|(text|bill|act)( itself)? (does not|doesn't|states no)|not (quantified|addressed)/i;
+const isFiller = (t: string) => FILLER.test(t) || (/fiscal impact statement|budget director/i.test(t) && !t.includes('$'));
+
+/** Balanced by construction: filler is dropped, then both sides are cut to the shorter one. Empty means none. */
 export function parseTradeoffs(v: unknown): AiTradeoffs | null {
   const t = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
-  const list = (x: unknown) => (Array.isArray(x) ? x : []).map((s) => sentence(s, 220)).filter((s): s is string => !!s).slice(0, 3);
+  const list = (x: unknown) => (Array.isArray(x) ? x : []).map((s) => sentence(s, 220)).filter((s): s is string => !!s && !isFiller(s)).slice(0, 3);
   const does = list(t.does);
   const costs = list(t.costs);
   const n = Math.min(does.length, costs.length);
@@ -320,7 +349,7 @@ export function parseRecord(v: unknown, report: string, fileNumber = ''): AiReco
   for (const w of Array.isArray(r.witnesses) ? r.witnesses : []) {
     const o = (w && typeof w === 'object' ? w : {}) as Record<string, unknown>;
     const name = sentence(o.name, 120);
-    const org = sentence(o.organization, 120);
+    const org = sentence(o.organization, 120)?.replace(/^(?:dc|(?:[a-z]+ )?director|president|ceo|chair)\s*,\s*/i, '') || null;
     const reason = sentence(o.reason, 220);
     const claimed = sides.find((s) => s === o.stance) as Side | undefined;
     const id = name ?? org;
@@ -369,13 +398,15 @@ export async function runEnrichment(o: {
       const status = await o.client.status(b.id);
       if (status !== 'ended') continue;
       const expected = new Map(b.billIds.map((id, i) => [id, b.inputHashes[i]!]));
-      const records = await o.store.recordTexts(b.billIds);
+      // The official text, to check quotes and names against (results may be collected on a later run).
+      const sources = new Map((await o.store.enrichCandidates()).map((c) => [c.id, c]));
       let ok = 0, bad = 0;
       for await (const r of o.client.results(b.id)) {
         const hash = expected.get(r.custom_id);
         if (!hash) continue;
+        const src = sources.get(r.custom_id);
         const parsed =
-          r.result.type === 'succeeded' && r.result.message ? parseAiOutput(r.result.message.content, records.get(r.custom_id)?.text ?? null, records.get(r.custom_id)?.fileNumber) : null;
+          r.result.type === 'succeeded' && r.result.message ? parseAiOutput(r.result.message.content, src?.recordText, src?.fileNumber, src ? officialText(src) : '') : null;
         if (!parsed) {
           bad++;
           continue;

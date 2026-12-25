@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  buildRequest, hasEnoughText, inputFor, inputHash, parseAiOutput, parseRecord, parseTradeoffs, runEnrichment,
+  buildRequest, hasEnoughText, inputFor, inputHash, parseAiOutput, parseImpacts, parseRecord, parseTradeoffs, runEnrichment,
   type BatchClient, type EnrichCandidate, type EnrichStore, type PendingBatch,
 } from '../src/enrich.ts';
 
@@ -34,12 +34,11 @@ describe('AI output parsing', () => {
     expect(parseAiOutput(toolUse({ ...good, confidence: 'low' }))).toEqual({ summary: null, subjects: ['housing'], subtopics: [], impacts: [], routine: false, tradeoffs: null, record: null });
   });
 
-  it('keeps subtopics only under chosen subjects, and only known impacts', () => {
+  it('keeps subtopics only under chosen subjects', () => {
     const r = parseAiOutput(
-      toolUse({ ...good, subtopics: ['rent_tenants', 'transit', 'made_up'], impacts: ['renters', 'seniors', 'aliens', 'renters', 'drivers', 'workers'] }),
+      toolUse({ ...good, subtopics: ['rent_tenants', 'transit', 'made_up'] }),
     );
     expect(r?.subtopics).toEqual(['rent_tenants']); // transit's subject (transportation) wasn't chosen
-    expect(r?.impacts).toEqual(['renters', 'seniors', 'drivers']); // unknown and duplicate dropped, capped at 3
   });
 
   it('rejects missing or malformed output', () => {
@@ -86,9 +85,6 @@ class FakeStore implements EnrichStore {
   async recordBatch(id: string, billIds: string[], inputHashes: string[]) { this.batches.push({ id, billIds, inputHashes, status: 'submitted' }); }
   async finishBatch(id: string, status: string) { this.batches.find((b) => b.id === id)!.status = status; }
   async enrichCandidates() { return this.cands; }
-  async recordTexts(ids: string[]) {
-    return new Map(this.cands.filter((c) => ids.includes(c.id) && c.recordText).map((c) => [c.id, { text: c.recordText!, fileNumber: c.fileNumber }]));
-  }
   async saveAi(id: string, r: { inputHash: string }) {
     this.saved.set(id, r);
     const c = this.cands.find((x) => x.id === id);
@@ -146,6 +142,18 @@ describe('runEnrichment', () => {
   });
 });
 
+describe('impacts', () => {
+  const text = 'A landlord shall give each ten-\nant 90 days notice. A 3% tax applies to individuals with income above $400,000.';
+  it('needs a real quote that names the group', () => {
+    const t = (group: string, quote: string) => parseImpacts([{ group, quote }], text);
+    expect(t('renters', 'give each tenant 90 days notice')).toEqual(['renters']); // survives a line-break hyphen
+    expect(t('low_income', 'individuals with income above $400,000')).toEqual([]); // real quote, wrong group
+    expect(t('low_income', 'helps low-income residents pay rent')).toEqual([]); // made-up quote
+    expect(t('aliens', 'give each tenant 90 days notice')).toEqual([]);
+    expect(parseImpacts(['renters'], text)).toEqual([]);
+  });
+});
+
 describe('for and against', () => {
   const report =
     'POSITION OF THE EXECUTIVE The Department of Housing and Community Development testified in support. ' +
@@ -155,6 +163,9 @@ describe('for and against', () => {
     expect(parseTradeoffs({ does: ['A', 'B', 'C'], costs: ['X', 'Y'] })).toEqual({ does: ['A', 'B'], costs: ['X', 'Y'] });
     expect(parseTradeoffs({ does: ['A'], costs: [] })).toBeNull();
     expect(parseTradeoffs(undefined)).toBeNull();
+    // Filler goes, then the sides are evened up; a real dollar figure stays.
+    expect(parseTradeoffs({ does: ['A', 'B'], costs: ['The authority expires after 225 days.', 'Costs $1 million, per the fiscal impact statement.'] }))
+      .toEqual({ does: ['A'], costs: ['Costs $1 million, per the fiscal impact statement.'] });
   });
 
   const w = (kind: string, name: string, organization: string, stance: string, reason = 'A reason.') => ({ kind, name, organization, stance, reason });
@@ -222,7 +233,7 @@ function goodInput() {
     no_means: 'Current notice rules stay.',
     subjects: ['housing'],
     subtopics: ['rent_tenants'],
-    impacts: ['renters'],
+    impacts: [{ group: 'renters', quote: 'give tenants 90 days notice' }],
     routine: false,
     tradeoffs: { does: ['Gives renters more warning.'], costs: ['Adds a step for landlords.'] },
     confidence: 'high',

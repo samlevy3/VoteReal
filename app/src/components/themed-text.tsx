@@ -46,7 +46,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   linkPrimary: {
-    lineHeight: 30,
+    lineHeight: 20,
     fontSize: 14,
   },
   code: {

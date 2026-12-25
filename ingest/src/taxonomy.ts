@@ -37,6 +37,24 @@ export const IMPACT_HINTS: Record<keyof typeof IMPACTS, string> = {
   immigrants: 'immigrants specifically: immigration status, language access, immigrant protections',
 };
 
+/** Words that must appear in the quoted evidence before a group is tagged. */
+export const IMPACT_WORDS: Record<keyof typeof IMPACTS, RegExp> = {
+  renters: /tenan|renter|rental|lease|lessee|evict|rent /i,
+  homeowners: /homeowner|landlord|housing provider|property owner|owner of (the |a )?(real )?property|real property tax|condominium|unit owner|mortgag|homestead|owner-occup/i,
+  families: /child|parent|famil|minor|guardian|infant|pupil|foster/i,
+  students: /student|college|universit|postsecondary|pupil/i,
+  seniors: /senior|elder|older adult|aged? (6|7)\d|(6|7)\d years/i,
+  disabilities: /disab|wheelchair|accessib|special education|blind|deaf/i,
+  workers: /employee|worker|wage|labor|apprentice|occupation|licensee|member of the (police|fire)|personnel/i,
+  small_business: /small business|local business|business enterprise|establishment|restaurant|retailer|vendor|contractor|licensee|merchant/i,
+  drivers: /driver|motor vehicle|motorist|parking|traffic|vehicle (owner|registration)|operator/i,
+  transit_riders: /transit|metro|wmata|bus|rail|rider/i,
+  walk_bike: /pedestrian|bicycl|cyclist|sidewalk|crosswalk|bike/i,
+  low_income: /low[- ]income|lower[- ]income|moderate[- ]income|median family income|affordable|poverty|medicaid|snap|tanf|voucher|public benefit|needs-based|income[- ]eligible|financial assistance|utility affordability/i,
+  unhoused: /homeless|unhoused|shelter/i,
+  immigrants: /immigra|non-?citizen|undocumented|lawfully present|limited english|language access|refugee|asylum/i,
+};
+
 export type ImpactId = keyof typeof IMPACTS;
 export const IMPACT_IDS = Object.keys(IMPACTS) as ImpactId[];
 export const isImpact = (s: string): s is ImpactId => s in IMPACTS;

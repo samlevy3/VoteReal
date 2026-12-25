@@ -11,6 +11,15 @@ import { BillTags } from './subject-filter';
 import { ThemedText } from './themed-text';
 import { Card, formatDate, Pill } from './ui';
 
+/** Official type names say little to most people; how long the law lasts says more. (DC: 90 and 225 days.) */
+const TYPE_LABELS: Record<string, string> = {
+  'Permanent Bill': 'Bill',
+  'Temporary Bill': 'Temporary (225 days)',
+  'Emergency Bill': 'Emergency (90 days)',
+  'Congressional Review Emergency Bill': 'Emergency (90 days)',
+};
+const typeLabel = (t: string) => TYPE_LABELS[t] ?? t;
+
 export function StatusPill({ bill }: { bill: Bill }) {
   if (!bill.outcome) return <Pill label="Upcoming" tone="accent" />;
   return <Pill label="Decided" />;
@@ -46,7 +55,7 @@ export function BillCard({ bill, revealOutcome = false, detailed = false }: { bi
         {revealOutcome ? <OutcomePill bill={bill} /> : null}
         {revealOutcome && bill.contested ? <Pill label={`Split ${bill.yes_count}–${bill.no_count}`} /> : null}
         <ThemedText type="small" themeColor="textSecondary" style={{ marginLeft: 'auto' }}>
-          {bill.bill_type} · {bill.file_number}
+          {typeLabel(bill.bill_type)} · {bill.file_number}
         </ThemedText>
       </View>
 
@@ -73,7 +82,7 @@ export function BillCard({ bill, revealOutcome = false, detailed = false }: { bi
           <ThemedText themeColor="textSecondary" numberOfLines={expanded ? undefined : bill.ai_summary || bill.official_summary ? 2 : 5} style={styles.official}>
             {bill.official_title}
           </ThemedText>
-          <Pressable onPress={() => setExpanded((e) => !e)} accessibilityRole="button" hitSlop={8}>
+          <Pressable onPress={() => setExpanded((e) => !e)} accessibilityRole="button" style={styles.more}>
             <ThemedText type="linkPrimary">{expanded ? 'Show less' : 'Show the full official title'}</ThemedText>
           </Pressable>
         </View>

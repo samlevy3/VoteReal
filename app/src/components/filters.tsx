@@ -205,7 +205,7 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
 function ToggleLine({ label, hint, value, onChange }: { label: string; hint: string; value: boolean; onChange: (v: boolean) => void }) {
   const theme = useTheme();
   return (
-    <View style={styles.toggle}>
+    <Pressable onPress={() => onChange(!value)} accessible={false} style={styles.toggle}>
       <View style={{ flex: 1, gap: 2 }}>
         <ThemedText>{label}</ThemedText>
         <ThemedText type="small" themeColor="textSecondary">
@@ -213,7 +213,7 @@ function ToggleLine({ label, hint, value, onChange }: { label: string; hint: str
         </ThemedText>
       </View>
       <Switch value={value} onValueChange={onChange} accessibilityLabel={label} trackColor={{ true: theme.accent, false: theme.border }} />
-    </View>
+    </Pressable>
   );
 }
 
@@ -355,6 +355,6 @@ const styles = StyleSheet.create({
   chip: { minHeight: 44, justifyContent: 'center', borderRadius: 999, borderWidth: 1, paddingHorizontal: 16 },
   chipSmall: { paddingHorizontal: 14 },
   narrow: { gap: Spacing.two, borderRadius: 12, borderWidth: 1, padding: Spacing.three },
-  toggle: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three, paddingVertical: Spacing.one },
+  toggle: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: Spacing.three, paddingVertical: Spacing.one },
   footer: { paddingHorizontal: Spacing.four, paddingTop: Spacing.three, borderTopWidth: StyleSheet.hairlineWidth },
 });

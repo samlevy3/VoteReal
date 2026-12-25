@@ -84,7 +84,7 @@ const detailOptions = () => ({
 function HomeButton() {
   const theme = useTheme();
   return (
-    <Pressable accessibilityRole="link" accessibilityLabel="Go to VoteReal home" onPress={() => router.replace('/')} hitSlop={8} style={{ paddingHorizontal: Spacing.two }}>
+    <Pressable accessibilityRole="link" accessibilityLabel="Go to VoteReal home" onPress={() => router.replace('/')} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: Spacing.two }}>
       <ThemedText style={{ color: theme.accent, fontWeight: 600 }}>‹ VoteReal</ThemedText>
     </Pressable>
   );
