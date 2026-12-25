@@ -20,7 +20,7 @@ jobs:
       # Public by design: the publishable key only allows what row-level security permits.
       EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_U7zdIWZjuSs2xXQMY2QAng_1QnSyuoE
       EXPO_PUBLIC_EMAIL_AUTH: 'false'
-      EXPO_PUBLIC_GOOGLE_AUTH: 'false'
+      EXPO_PUBLIC_GOOGLE_AUTH: 'true'
       EXPO_PUBLIC_SITE_URL: https://votereal.heysamlevy.com
       SITE_URL: https://votereal.heysamlevy.com
     steps:
