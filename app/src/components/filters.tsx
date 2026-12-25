@@ -266,7 +266,7 @@ export function FilterSheet({
             <ThemedText type="subtitle" style={{ fontSize: 24 }} accessibilityRole="header">
               Filters
             </ThemedText>
-            <Pressable accessibilityRole="button" onPress={() => onChange(NO_FILTERS)} hitSlop={8}>
+            <Pressable accessibilityRole="button" onPress={() => onChange(NO_FILTERS)} style={{ minHeight: 44, justifyContent: 'center' }}>
               <ThemedText style={{ color: theme.accent }}>Reset</ThemedText>
             </Pressable>
           </View>
@@ -343,17 +343,17 @@ export function FilterSheet({
 const styles = StyleSheet.create({
   barScroll: { marginHorizontal: -Spacing.three, flexGrow: 0 },
   bar: { gap: Spacing.two, paddingHorizontal: Spacing.three, alignItems: 'center' },
-  filterButton: { borderRadius: 999, borderWidth: 1.5, paddingHorizontal: 14, paddingVertical: 7 },
-  pill: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 999, paddingLeft: 12, paddingRight: 10, paddingVertical: 7 },
-  clear: { paddingHorizontal: 4, paddingVertical: 7 },
+  filterButton: { minHeight: 44, justifyContent: 'center', borderRadius: 999, borderWidth: 1.5, paddingHorizontal: 18 },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, borderRadius: 999, paddingLeft: 14, paddingRight: 12 },
+  clear: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 },
   backdrop: { flex: 1, alignItems: 'center', justifyContent: 'flex-end' },
   sheet: { flex: 1, width: '100%', maxWidth: 640, borderTopLeftRadius: 16, borderTopRightRadius: 16, overflow: 'hidden' },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: Spacing.four, paddingBottom: Spacing.two },
   body: { paddingHorizontal: Spacing.four, paddingBottom: Spacing.four, gap: Spacing.four },
   section: { gap: Spacing.two },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
-  chip: { borderRadius: 999, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 8 },
-  chipSmall: { paddingHorizontal: 12, paddingVertical: 6 },
+  chip: { minHeight: 44, justifyContent: 'center', borderRadius: 999, borderWidth: 1, paddingHorizontal: 16 },
+  chipSmall: { paddingHorizontal: 14 },
   narrow: { gap: Spacing.two, borderRadius: 12, borderWidth: 1, padding: Spacing.three },
   toggle: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three, paddingVertical: Spacing.one },
   footer: { paddingHorizontal: Spacing.four, paddingTop: Spacing.three, borderTopWidth: StyleSheet.hairlineWidth },

@@ -44,7 +44,7 @@ export default function SettingsScreen() {
         Settings
       </ThemedText>
 
-      <SectionLabel>City</SectionLabel>
+      {jurisdictions.length > 1 ? <SectionLabel>City</SectionLabel> : null}
       <CityPicker />
 
       {Platform.OS !== 'web' ? (

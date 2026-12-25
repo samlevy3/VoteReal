@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useMemo, useRef, useState } from 'react';
-import { Alert, RefreshControl, StyleSheet, View } from 'react-native';
+import { Alert, Platform, RefreshControl, StyleSheet, View } from 'react-native';
 
 import { BillCard } from '@/components/bill-card';
 import { CityPicker } from '@/components/city-picker';
@@ -170,7 +170,8 @@ function RevealPanel({ reveal, bodyName, onNext }: { reveal: Reveal; bodyName: s
           You voted {you}
         </ThemedText>
         <ThemedText themeColor="textSecondary">
-          The {bodyName} hasn&apos;t voted on “{bill.title}” yet. We&apos;ll let you know how it turns out.
+          The {bodyName} hasn&apos;t voted on “{bill.title}” yet.{' '}
+          {Platform.OS === 'web' ? 'Check My votes later to see how it turns out.' : "We'll let you know how it turns out."}
           {bill.next_vote_label ? ` ${bill.next_vote_label}.` : ''}
         </ThemedText>
         <CommunityResult result={reveal.community} compact />

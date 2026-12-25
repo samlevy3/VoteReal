@@ -3,6 +3,7 @@ import type { ComponentProps } from 'react';
 import { Pressable, View, StyleSheet } from 'react-native';
 
 import { MaxContentWidth, Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
 
 import { ThemedText } from './themed-text';
 import { ThemedView } from './themed-view';
@@ -46,9 +47,10 @@ export function TabButton({ children, isFocused, ...props }: TabButtonProps) {
 }
 
 export function CustomTabList(props: TabListProps) {
+  const theme = useTheme();
   return (
     <View {...props} style={styles.tabListContainer}>
-      <ThemedView type="backgroundElement" style={styles.innerContainer}>
+      <ThemedView type="backgroundElement" style={[styles.innerContainer, { borderColor: theme.border }]}>
         {props.children}
       </ThemedView>
     </View>
@@ -66,8 +68,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
   },
   innerContainer: {
-    paddingVertical: Spacing.two,
-    paddingHorizontal: Spacing.four,
+    paddingVertical: 6,
+    paddingHorizontal: Spacing.two,
     borderRadius: Spacing.five,
     flexDirection: 'row',
     alignItems: 'center',
@@ -75,8 +77,9 @@ const styles = StyleSheet.create({
     justifyContent: 'space-around',
     gap: Spacing.one,
     maxWidth: MaxContentWidth,
-    boxShadow: '0 4px 20px rgba(0,0,0,0.08)',
+    borderWidth: 1,
+    boxShadow: '0 4px 20px rgba(0,0,0,0.12)',
   },
   pressed: { opacity: 0.7 },
-  tabButtonView: { paddingVertical: Spacing.one, paddingHorizontal: Spacing.three, borderRadius: Spacing.three },
+  tabButtonView: { minHeight: 44, justifyContent: 'center', paddingHorizontal: Spacing.three, borderRadius: 22 },
 });

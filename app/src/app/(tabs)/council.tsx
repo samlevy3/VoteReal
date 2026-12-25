@@ -12,6 +12,9 @@ import { ShareButton } from '@/components/share-button';
 import { SITE_URL } from '@/lib/share';
 import { matchOf, type Alignment } from '@/lib/types';
 
+/** "100%" after a single shared vote says nothing, so percentages wait for a few. */
+const MIN_SHARED = 3;
+
 export default function CouncilScreen() {
   const { city } = useSession();
   const cityId = city?.id;
@@ -93,7 +96,7 @@ export default function CouncilScreen() {
  * otherwise your closest match. Needs a few shared votes so the number means something.
  */
 function ShareMatches({ mine, all, body }: { mine: Alignment[]; all: Alignment[]; body: string }) {
-  const enough = (m: Alignment) => m.active && matchOf(m).compared >= 3;
+  const enough = (m: Alignment) => m.active && matchOf(m).compared >= MIN_SHARED;
   const pick = mine.find(enough) ?? [...all].filter(enough).sort(byMatch)[0];
   if (!pick) return null;
   const x = matchOf(pick);
@@ -130,14 +133,14 @@ function MemberRow({ m, seatLabel }: { m: Alignment; seatLabel: string | null })
             <ThemedText type="smallBold" style={{ flex: 1 }}>
               {m.name}
             </ThemedText>
-            {x.compared ? <ThemedText type="smallBold">{Math.round(share * 100)}%</ThemedText> : null}
+            {x.compared >= MIN_SHARED ? <ThemedText type="smallBold">{Math.round(share * 100)}%</ThemedText> : null}
           </View>
           <ThemedText type="small" themeColor="textSecondary">
             {[m.title, seatLabel].filter(Boolean).join(' · ')}
           </ThemedText>
           {x.compared ? (
             <>
-              <Meter value={share} tone={share >= 0.5 ? 'yes' : 'no'} />
+              {x.compared >= MIN_SHARED ? <Meter value={share} tone={share >= 0.5 ? 'yes' : 'no'} /> : null}
               <ThemedText type="small" themeColor="textSecondary">
                 Agreed on {x.agreed} of {x.compared} {x.contested ? 'split votes' : x.compared === 1 ? 'vote' : 'votes'}
               </ThemedText>

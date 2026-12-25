@@ -12,7 +12,7 @@ import { emailAuthEnabled } from '@/lib/supabase';
 
 export default function SignIn() {
   const theme = useTheme();
-  const { startAnonymous, sendEmailCode, verifyEmailCode } = useSession();
+  const { startAnonymous, sendEmailCode, verifyEmailCode, jurisdictions } = useSession();
   const [mode, setMode] = useState<'start' | 'email' | 'code'>('start');
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
@@ -44,7 +44,8 @@ export default function SignIn() {
             VoteReal
           </ThemedText>
           <ThemedText style={{ fontSize: 19, lineHeight: 27 }} themeColor="textSecondary">
-            Vote on the same bills as your city council, then see who voted like you. Seattle, DC and San Francisco.
+            Vote on the same bills as your city council, then see who voted like you.
+            {jurisdictions.length ? ` Now in ${jurisdictions.map((j) => j.name).join(', ')}.` : ''}
           </ThemedText>
         </View>
 

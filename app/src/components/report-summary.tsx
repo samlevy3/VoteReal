@@ -31,7 +31,7 @@ export function ReportSummaryLink({ billId }: { billId: string }) {
   }
   return (
     <>
-      <Pressable accessibilityRole="button" onPress={() => setOpen(true)} hitSlop={8}>
+      <Pressable accessibilityRole="button" onPress={() => setOpen(true)} style={{ minHeight: 44, justifyContent: 'center' }}>
         <ThemedText type="small" style={{ color: theme.accent }}>
           Something wrong?
         </ThemedText>

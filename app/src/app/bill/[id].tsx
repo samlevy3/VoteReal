@@ -40,6 +40,9 @@ export default function BillScreen() {
   const body = city?.body_name ?? 'council';
   const decided = bill.outcome !== null;
   const canSeeResult = decided && myVote !== null;
+  // Labels like "Enacted" or "Final Reading" give the result away, so before you vote only list the early ones.
+  const EARLY = /introduc|committee|hearing|notice|summary|fiscal/i;
+  const docs = decided && !canSeeResult ? bill.documents.filter((d) => EARLY.test(d.label)) : bill.documents;
 
   async function act(fn: () => Promise<void>) {
     setBusy(true);
@@ -140,15 +143,20 @@ export default function BillScreen() {
         </ThemedText>
       ) : null}
 
-      {bill.documents.length ? (
+      {docs.length ? (
         <>
           <SectionLabel>Official documents</SectionLabel>
           <Card>
-            {bill.documents.slice(0, 12).map((d) => (
+            {docs.slice(0, 12).map((d) => (
               <ExternalLink key={d.url} href={d.url as `https://${string}`}>
                 <ThemedText type="linkPrimary">{d.label} ↗</ThemedText>
               </ExternalLink>
             ))}
+            {docs.length < bill.documents.length ? (
+              <ThemedText type="small" themeColor="textSecondary">
+                Documents that give away the result appear after you vote.
+              </ThemedText>
+            ) : null}
           </Card>
         </>
       ) : null}

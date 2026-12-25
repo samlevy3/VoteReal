@@ -34,7 +34,9 @@ export default function HistoryScreen() {
       {history.data === undefined ? (
         <Loading />
       ) : all.length === 0 ? (
-        <Empty title="No votes yet" body={`Vote on ${city?.name ?? 'your city'}'s bills and they'll show up here.`} />
+        <Empty title="No votes yet" body={`Vote on ${city?.name ?? 'your city'}'s bills and they'll show up here.`}>
+          <Button label="Start voting" onPress={() => router.navigate('/')} />
+        </Empty>
       ) : items.length === 0 ? (
         <Empty title="No votes match these filters">
           <Button label="Clear filters" variant="secondary" onPress={() => setFilters(NO_FILTERS)} />
