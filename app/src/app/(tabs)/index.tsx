@@ -96,17 +96,33 @@ export default function VoteScreen() {
         <ThemedText type="subtitle" accessibilityRole="header">
           {city ? city.name : 'VoteReal'}
         </ThemedText>
-        <ThemedText themeColor="textSecondary">
-          {city ? `How would you vote? Compare yourself with the ${city.body_name}.` : 'Loading…'}
-        </ThemedText>
       </View>
       <CityPicker />
       <FilterBar value={filters} onChange={setFilters} voteOptions />
     </View>
   );
 
+  // Yes and No stay in reach however long the bill is.
+  const voting = !reveal && feed.data !== undefined && !roundDone && !!current;
+  const voteBar = voting ? (
+    <View style={styles.actions}>
+      <Button label="No" variant="no" style={{ flex: 1 }} onPress={() => vote(false)} disabled={busy} accessibilityLabel="Vote no" />
+      <Button
+        label="Skip"
+        variant="ghost"
+        style={{ paddingHorizontal: Spacing.three }}
+        onPress={() => {
+          setSkipped((list) => [...list.filter((x) => x !== current.id), current.id]);
+          advance();
+        }}
+        disabled={busy}
+      />
+      <Button label="Yes" variant="yes" style={{ flex: 1 }} onPress={() => vote(true)} disabled={busy} accessibilityLabel="Vote yes" />
+    </View>
+  ) : undefined;
+
   return (
-    <Screen refreshControl={<RefreshControl refreshing={feed.refreshing} onRefresh={feed.reload} />}>
+    <Screen key={voting ? current.id : 'idle'} footer={voteBar} refreshControl={<RefreshControl refreshing={feed.refreshing} onRefresh={feed.reload} />}>
       {header}
       {feed.error ? <ErrorNote message={feed.error} onRetry={feed.reload} /> : null}
 
@@ -143,16 +159,8 @@ export default function VoteScreen() {
             Bill {inRound + 1} of {roundTotal}
             {current.outcome ? ' · already decided, the result is hidden until you vote' : ''}
           </ThemedText>
-          <BillCard bill={current} />
+          <BillCard key={current.id} bill={current} />
           <VoteCount result={tally.data} />
-          <View style={styles.actions}>
-            <Button label="No" variant="no" style={{ flex: 1 }} onPress={() => vote(false)} disabled={busy} accessibilityLabel="Vote no" />
-            <Button label="Yes" variant="yes" style={{ flex: 1 }} onPress={() => vote(true)} disabled={busy} accessibilityLabel="Vote yes" />
-          </View>
-          <Button label="Skip for now" variant="ghost" onPress={() => {
-              setSkipped((s) => [...s.filter((x) => x !== current.id), current.id]);
-              advance();
-            }} disabled={busy} />
         </>
       )}
     </Screen>

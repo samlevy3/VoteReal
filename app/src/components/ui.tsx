@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View, type ScrollViewProps, type ViewProps } from 'react-native';
-import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
+import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, View, type ScrollViewProps, type ViewProps } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets, type Edge } from 'react-native-safe-area-context';
 
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -11,19 +11,26 @@ export function Screen({
   children,
   scroll = true,
   edges = ['top', 'left', 'right'],
+  footer,
   ...rest
-}: { children: ReactNode; scroll?: boolean; edges?: Edge[] } & ScrollViewProps) {
+}: { children: ReactNode; scroll?: boolean; edges?: Edge[]; /** Stays in view above the tab bar. */ footer?: ReactNode } & ScrollViewProps) {
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
   const inner = <View style={styles.inner}>{children}</View>;
   return (
     <SafeAreaView edges={edges} style={[styles.screen, { backgroundColor: theme.background }]}>
       {scroll ? (
-        <ScrollView contentContainerStyle={styles.scroll} {...rest}>
+        <ScrollView contentContainerStyle={[styles.scroll, footer ? { paddingBottom: Spacing.four } : null]} {...rest}>
           {inner}
         </ScrollView>
       ) : (
         <View style={[styles.scroll, { flex: 1 }]}>{inner}</View>
       )}
+      {footer ? (
+        <View style={[styles.footer, { backgroundColor: theme.background, borderTopColor: theme.border, paddingBottom: BottomTabInset + (Platform.OS === 'ios' ? insets.bottom : 0) }]}>
+          <View style={styles.footerInner}>{footer}</View>
+        </View>
+      ) : null}
     </SafeAreaView>
   );
 }
@@ -221,6 +228,8 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   scroll: { paddingHorizontal: Spacing.three, paddingBottom: BottomTabInset + Spacing.five, paddingTop: Spacing.three },
   inner: { width: '100%', maxWidth: MaxContentWidth, alignSelf: 'center', gap: Spacing.three, flexGrow: 1 },
+  footer: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: Spacing.two, paddingHorizontal: Spacing.three },
+  footerInner: { width: '100%', maxWidth: MaxContentWidth, alignSelf: 'center' },
   card: { borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, padding: Spacing.three, gap: Spacing.two },
   button: { minHeight: 50, borderRadius: 14, paddingHorizontal: Spacing.four, alignItems: 'center', justifyContent: 'center' },
   buttonText: { fontSize: 17, fontWeight: 700 },

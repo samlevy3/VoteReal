@@ -9,8 +9,11 @@ import { ExternalLink } from './external-link';
 import { ReportSummaryLink } from './report-summary';
 import { ThemedText } from './themed-text';
 
-/** Plain-language explainer: AI summary (clearly labeled) and the city's own summary. */
-export function BillSummary({ bill, compact = false }: { bill: Bill; compact?: boolean }) {
+/**
+ * Plain-language explainer: AI summary (clearly labeled) and the city's own summary.
+ * `brief` is what you need to vote: one sentence, and what happens either way.
+ */
+export function BillSummary({ bill, brief = false }: { bill: Bill; brief?: boolean }) {
   const theme = useTheme();
   // Hidden after several readers reported it as wrong; the official summary (if any) still shows.
   const ai = bill.ai_hidden ? null : bill.ai_summary;
@@ -22,27 +25,27 @@ export function BillSummary({ bill, compact = false }: { bill: Bill; compact?: b
       {ai ? (
         <View style={[styles.box, { backgroundColor: theme.neutralSoft }]}>
           <ThemedText style={styles.oneLiner}>{ai.one_liner}</ThemedText>
-          <View style={{ gap: 4 }}>
-            {ai.bullets.map((b, i) => (
-              <View key={i} style={styles.bulletRow}>
-                <ThemedText themeColor="textSecondary">•</ThemedText>
-                <ThemedText style={{ flex: 1, fontSize: 15, lineHeight: 21 }}>{b}</ThemedText>
-              </View>
-            ))}
-          </View>
-          {!compact ? (
-            <View style={{ gap: Spacing.two }}>
-              <Line label="Who it affects" text={ai.who_it_affects} />
-              <Line label="If it passes" text={ai.yes_means} color={theme.yes} />
-              <Line label="If it fails" text={ai.no_means} color={theme.no} />
+          {!brief ? (
+            <View style={{ gap: 4 }}>
+              {ai.bullets.map((b, i) => (
+                <View key={i} style={styles.bulletRow}>
+                  <ThemedText themeColor="textSecondary">•</ThemedText>
+                  <ThemedText style={{ flex: 1, fontSize: 15, lineHeight: 21 }}>{b}</ThemedText>
+                </View>
+              ))}
             </View>
           ) : null}
+          <View style={{ gap: Spacing.two }}>
+            {!brief ? <Line label="Who it affects" text={ai.who_it_affects} /> : null}
+            <Line label="If it passes" text={ai.yes_means} color={theme.yes} />
+            <Line label="If it fails" text={ai.no_means} color={theme.no} />
+          </View>
           <View style={{ gap: Spacing.one }}>
             <ThemedText type="small" themeColor="textSecondary">
               Written by AI from the official text. It can contain mistakes.
             </ThemedText>
             <View style={styles.footerLinks}>
-              <ExternalLink href={bill.source_url as `https://${string}`}>
+              <ExternalLink href={bill.source_url as `https://${string}`} style={styles.link}>
                 <ThemedText type="small" style={{ color: theme.accent }}>
                   Read the official text ↗
                 </ThemedText>
@@ -53,7 +56,7 @@ export function BillSummary({ bill, compact = false }: { bill: Bill; compact?: b
         </View>
       ) : null}
 
-      {official ? <OfficialSummary bill={bill} startCollapsed={!!ai} /> : null}
+      {official && !(brief && ai) ? <OfficialSummary bill={bill} startCollapsed={!!ai} /> : null}
     </View>
   );
 }
@@ -99,5 +102,6 @@ const styles = StyleSheet.create({
   box: { borderRadius: 12, padding: Spacing.three, gap: Spacing.three },
   oneLiner: { fontSize: 17, lineHeight: 24, fontWeight: 700 },
   bulletRow: { flexDirection: 'row', gap: Spacing.two },
+  link: { minHeight: 44, justifyContent: 'center', display: 'flex', alignItems: 'center' },
   footerLinks: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.three, alignItems: 'center' },
 });
