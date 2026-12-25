@@ -1,9 +1,11 @@
 import { DarkTheme, DefaultTheme, router, Stack, ThemeProvider, usePathname } from 'expo-router';
+import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, useColorScheme, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
+import { APP_FONTS } from '@/constants/fonts';
 import { Colors, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { registerForPush, useNotificationRouting } from '@/lib/notifications';
@@ -27,7 +29,9 @@ export default function RootLayout() {
 
 function Root() {
   const { session, startAnonymous } = useSession();
-  const ready = session !== undefined || !isConfigured;
+  // Wait for the font so text doesn't jump; if it can't load, carry on with the system font.
+  const [fontsLoaded, fontError] = useFonts(APP_FONTS);
+  const ready = (session !== undefined || !isConfigured) && (fontsLoaded || !!fontError);
   const userId = session?.user.id;
 
   // Opened from a shared link (e.g. /bill/…) without an account: start one quietly and show that page,

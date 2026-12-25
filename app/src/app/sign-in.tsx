@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card } from '@/components/ui';
+import { APP_FONT } from '@/constants/fonts';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { castVote, fetchSampleBill, useLoad } from '@/lib/data';
@@ -141,5 +142,5 @@ export default function SignIn() {
 const styles = StyleSheet.create({
   safe: { flex: 1 },
   wrap: { flexGrow: 1, gap: Spacing.four, justifyContent: 'space-between', padding: Spacing.four, maxWidth: 520, width: '100%', alignSelf: 'center' },
-  input: { borderWidth: 1, borderRadius: 12, paddingHorizontal: Spacing.three, paddingVertical: 14, fontSize: 17 },
+  input: { fontFamily: APP_FONT, borderWidth: 1, borderRadius: 12, paddingHorizontal: Spacing.three, paddingVertical: 14, fontSize: 17 },
 });

@@ -7,6 +7,7 @@ import { Chip, useImpacts } from '@/components/subject-filter';
 import { ExternalLink } from '@/components/external-link';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Screen, SectionLabel } from '@/components/ui';
+import { APP_FONT } from '@/constants/fonts';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { registerForPush } from '@/lib/notifications';
@@ -188,7 +189,7 @@ function LinkEmail() {
 
 const styles = StyleSheet.create({
   toggle: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three, paddingVertical: Spacing.one },
-  input: { borderWidth: 1, borderRadius: 12, paddingHorizontal: Spacing.three, paddingVertical: 12, fontSize: 17 },
+  input: { fontFamily: APP_FONT, borderWidth: 1, borderRadius: 12, paddingHorizontal: Spacing.three, paddingVertical: 12, fontSize: 17 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
 });
 
