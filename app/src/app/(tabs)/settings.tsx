@@ -8,6 +8,7 @@ import { NotificationSettings } from '@/components/notification-settings';
 import { ExternalLink } from '@/components/external-link';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Screen, SectionLabel } from '@/components/ui';
+import { APP_FONT } from '@/constants/fonts';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useSession } from '@/lib/session';
@@ -80,7 +81,7 @@ export default function SettingsScreen() {
           </ExternalLink>
         ))}
         <ThemedText type="small" themeColor="textSecondary">
-          VoteReal is not affiliated with any government. Your votes are private and are not official.
+          Open Seat is not affiliated with any government. Your votes are private and are not official.
         </ThemedText>
       </Card>
     </Screen>
@@ -150,5 +151,5 @@ function LinkEmail() {
 }
 
 const styles = StyleSheet.create({
-  input: { borderWidth: 1, borderRadius: 12, paddingHorizontal: Spacing.three, paddingVertical: 12, fontSize: 17 },
+  input: { fontFamily: APP_FONT, borderWidth: 1, borderRadius: 12, paddingHorizontal: Spacing.three, paddingVertical: 12, fontSize: 17 },
 });

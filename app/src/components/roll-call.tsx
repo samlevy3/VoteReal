@@ -4,6 +4,7 @@ import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { CouncilVoteRow } from '@/lib/types';
 
+import { SeatArc, type Seat } from './seat-arc';
 import { ThemedText } from './themed-text';
 import { Avatar, Card } from './ui';
 
@@ -21,22 +22,34 @@ export function agreement(rows: CouncilVoteRow[], myVote: boolean) {
   return { agreed: counted.filter((r) => (r.vote === 'yes') === myVote).length, total: counted.length };
 }
 
-export function TallyBar({ rows }: { rows: CouncilVoteRow[] }) {
+/** The council's vote as seats around you, with the counts in words. */
+export function Tally({ rows, myVote = null }: { rows: CouncilVoteRow[]; myVote?: boolean | null }) {
   const theme = useTheme();
   const yes = rows.filter((r) => r.vote === 'yes').length;
   const no = rows.filter((r) => r.vote === 'no').length;
   const other = rows.length - yes - no;
   if (!rows.length) return null;
+  const seats: Seat[] = [...Array<Seat>(yes).fill('yes'), ...Array<Seat>(no).fill('no'), ...Array<Seat>(other).fill('other')];
+  const dot = { width: 12, height: 12, borderRadius: 6 };
   return (
-    <View style={{ gap: Spacing.one }}>
-      <View style={styles.bar} accessible accessibilityLabel={`${yes} yes, ${no} no, ${other} not voting`}>
-        {yes ? <View style={{ flex: yes, backgroundColor: theme.yes }} /> : null}
-        {no ? <View style={{ flex: no, backgroundColor: theme.no }} /> : null}
-        {other ? <View style={{ flex: other, backgroundColor: theme.backgroundSelected }} /> : null}
+    <View style={{ gap: Spacing.three }} accessible accessibilityLabel={`${yes} yes, ${no} no, ${other} not voting`}>
+      {rows.length >= 5 ? <SeatArc seats={seats} mine={myVote} /> : null}
+      <View style={styles.key}>
+        <View style={styles.keyItem}>
+          <View style={[dot, { backgroundColor: theme.text }]} />
+          <ThemedText type="small">{yes} yes</ThemedText>
+        </View>
+        <View style={styles.keyItem}>
+          <View style={[dot, { borderWidth: 2, borderColor: theme.text }]} />
+          <ThemedText type="small">{no} no</ThemedText>
+        </View>
+        {other ? (
+          <View style={styles.keyItem}>
+            <View style={[dot, { backgroundColor: theme.border }]} />
+            <ThemedText type="small">{other} not voting</ThemedText>
+          </View>
+        ) : null}
       </View>
-      <ThemedText type="small" themeColor="textSecondary">
-        {yes} yes · {no} no{other ? ` · ${other} not voting` : ''}
-      </ThemedText>
     </View>
   );
 }
@@ -52,11 +65,11 @@ export function RollCall({ rows, myVote }: { rows: CouncilVoteRow[]; myVote: boo
   }
   return (
     <Card style={{ gap: Spacing.three }}>
-      <TallyBar rows={rows} />
+      <Tally rows={rows} myVote={myVote} />
       {rows.map((r) => {
         const counted = r.vote === 'yes' || r.vote === 'no';
         const agrees = myVote !== null && counted ? (r.vote === 'yes') === myVote : null;
-        const color = r.vote === 'yes' ? theme.yes : r.vote === 'no' ? theme.no : theme.textSecondary;
+        const color = counted ? theme.text : theme.textSecondary;
         return (
           <View key={r.members.id} style={styles.row}>
             <Avatar name={r.members.name} size={34} />
@@ -79,6 +92,7 @@ export function RollCall({ rows, myVote }: { rows: CouncilVoteRow[]; myVote: boo
 }
 
 const styles = StyleSheet.create({
-  bar: { flexDirection: 'row', height: 10, borderRadius: 5, overflow: 'hidden' },
+  key: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: Spacing.three },
+  keyItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
 });

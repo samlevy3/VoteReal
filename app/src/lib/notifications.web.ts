@@ -1,4 +1,4 @@
-// Web push: desktop and Android browsers, and VoteReal added to an iPhone Home Screen (iOS 16.4+).
+// Web push: desktop and Android browsers, and Open Seat added to an iPhone Home Screen (iOS 16.4+).
 // The native apps use notifications.ts. Keep the exports the same.
 import type { PushState } from './push-state';
 import { supabase } from './supabase';

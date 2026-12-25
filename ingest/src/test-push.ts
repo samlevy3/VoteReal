@@ -17,11 +17,11 @@ else console.log('VAPID_PRIVATE_KEY is not set, so browsers and Home Screen apps
 
 const token = await store.newestDevice();
 if (!token) {
-  console.log('Setup is saved, but no device has notifications turned on yet. Turn them on in VoteReal > Settings, then run this again.');
+  console.log('Setup is saved, but no device has notifications turned on yet. Turn them on in Open Seat > Settings, then run this again.');
   process.exit(vapid ? 0 : 1);
 }
 const send = pushSender({ webKeys: (e) => store.webPushKeys(e), vapid, expoToken: process.env.EXPO_ACCESS_TOKEN });
-const r = await send([{ to: token, title: 'VoteReal notifications work', body: "This is a test. You'll hear from us when your council does something you follow.", data: { screen: 'vote' } }]);
+const r = await send([{ to: token, title: 'Open Seat notifications work', body: "This is a test. You'll hear from us when your council does something you follow.", data: { screen: 'vote' } }]);
 await store.deleteTokens(r.deadTokens);
 console.log(r.sent ? 'Sent. It should arrive within a minute.' : 'Not delivered (see above). Turn notifications off and on again in Settings, then retry.');
 process.exit(r.sent ? 0 : 1);

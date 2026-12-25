@@ -81,7 +81,7 @@ export function ContactReps({ bill, vote }: { bill: Bill; vote: boolean }) {
         </View>
       ))}
       <ThemedText type="small" themeColor="textSecondary">
-        Opens your own email or phone app. VoteReal never sends anything for you.
+        Opens your own email or phone app. Open Seat never sends anything for you.
       </ThemedText>
     </Card>
   );

@@ -72,13 +72,14 @@ export function Button({
 }) {
   const theme = useTheme();
   const bg = {
-    primary: theme.accent,
-    yes: theme.yes,
-    no: theme.no,
+    primary: theme.brand,
+    // Yes and No look the same on purpose, so the design doesn't lean either way.
+    yes: theme.text,
+    no: theme.text,
     secondary: theme.backgroundSelected,
     ghost: 'transparent',
   }[variant];
-  const fg = variant === 'secondary' || variant === 'ghost' ? (variant === 'ghost' ? theme.accent : theme.text) : theme.accentText;
+  const fg = { primary: theme.brandText, yes: theme.background, no: theme.background, secondary: theme.text, ghost: theme.accent }[variant];
   return (
     <Pressable
       accessibilityRole="button"
@@ -172,7 +173,7 @@ export function Avatar({ name, size = 40 }: { name: string; size?: number }) {
 
 export function Meter({ value, tone = 'accent' }: { value: number; tone?: 'accent' | 'yes' | 'no' }) {
   const theme = useTheme();
-  const color = { accent: theme.accent, yes: theme.yes, no: theme.no }[tone];
+  const color = { accent: theme.brand, yes: theme.yes, no: theme.no }[tone];
   return (
     <View style={[styles.meter, { backgroundColor: theme.backgroundSelected }]}>
       <View style={{ width: `${Math.max(0, Math.min(1, value)) * 100}%`, height: '100%', backgroundColor: color, borderRadius: 4 }} />
@@ -192,7 +193,7 @@ export function Loading() {
 export function Empty({ title, body, children }: { title: string; body?: string; children?: ReactNode }) {
   return (
     <View style={styles.empty}>
-      <ThemedText type="smallBold" style={{ fontSize: 18, textAlign: 'center' }}>
+      <ThemedText type="heading" style={{ textAlign: 'center' }}>
         {title}
       </ThemedText>
       {body ? (
@@ -237,7 +238,7 @@ const styles = StyleSheet.create({
   footer: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: Spacing.two, paddingHorizontal: Spacing.three },
   footerInner: { width: '100%', maxWidth: MaxContentWidth, alignSelf: 'center' },
   card: { borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, padding: Spacing.three, gap: Spacing.two },
-  button: { minHeight: 50, borderRadius: 14, paddingHorizontal: Spacing.four, alignItems: 'center', justifyContent: 'center' },
+  button: { minHeight: 52, borderRadius: 26, paddingHorizontal: Spacing.four, alignItems: 'center', justifyContent: 'center' },
   buttonText: { fontSize: 17, fontWeight: 700 },
   pill: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3, alignSelf: 'flex-start' },
   pillText: { fontSize: 12, lineHeight: 16, fontWeight: 700, letterSpacing: 0.2 },

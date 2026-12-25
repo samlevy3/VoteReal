@@ -286,11 +286,11 @@
       // The app signs in with 6-digit codes, so both templates must include {{ .Token }}.
       "template": {
         "magic_link": {
-          "subject": "Your VoteReal code",
+          "subject": "Your Open Seat code",
           "content_path": "./supabase/templates/code.html"
         },
         "email_change": {
-          "subject": "Your VoteReal code",
+          "subject": "Your Open Seat code",
           "content_path": "./supabase/templates/code.html"
         }
       },

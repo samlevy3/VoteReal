@@ -37,9 +37,9 @@ export function Chip({ label, selected, onPress, a11y }: { label: string; select
       onPress={onPress}
       style={[
         styles.chip,
-        { backgroundColor: selected ? theme.accent : theme.backgroundElement, borderColor: selected ? theme.accent : theme.border },
+        { backgroundColor: selected ? theme.text : theme.backgroundElement, borderColor: selected ? theme.text : theme.border },
       ]}>
-      <ThemedText type="small" style={{ color: selected ? theme.accentText : theme.text }}>
+      <ThemedText type="small" style={{ color: selected ? theme.background : theme.text }}>
         {label}
       </ThemedText>
     </Pressable>
@@ -73,5 +73,5 @@ export function BillTags({ bill }: { bill: Pick<Bill, 'subjects' | 'subtopics' |
 }
 
 const styles = StyleSheet.create({
-  chip: { borderRadius: 999, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 5 },
+  chip: { minHeight: 40, justifyContent: 'center', borderRadius: 999, borderWidth: 1, paddingHorizontal: 14 },
 });

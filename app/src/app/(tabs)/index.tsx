@@ -12,7 +12,7 @@ import { NotifyNudge } from '@/components/notification-settings';
 import { ShareButton } from '@/components/share-button';
 import { billUrl } from '@/lib/share';
 import { ContactReps } from '@/components/contact-reps';
-import { agreement, TallyBar } from '@/components/roll-call';
+import { agreement, Tally } from '@/components/roll-call';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Empty, ErrorNote, formatDate, Loading, Screen } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
@@ -102,7 +102,7 @@ export default function VoteScreen() {
     <View style={{ gap: Spacing.three }}>
       <View>
         <ThemedText type="subtitle" accessibilityRole="header">
-          {city ? city.name : 'VoteReal'}
+          {city ? city.name : 'Open Seat'}
         </ThemedText>
       </View>
       <CityPicker />
@@ -191,7 +191,7 @@ function RevealPanel({ reveal, bodyName, onNext }: { reveal: Reveal; bodyName: s
   if (!bill.outcome) {
     return (
       <Card style={{ gap: Spacing.three }}>
-        <ThemedText type="smallBold" style={{ fontSize: 18 }}>
+        <ThemedText type="heading" style={{ fontSize: 23, lineHeight: 29 }}>
           You voted {you}
         </ThemedText>
         <ThemedText themeColor="textSecondary">
@@ -211,7 +211,7 @@ function RevealPanel({ reveal, bodyName, onNext }: { reveal: Reveal; bodyName: s
   const { agreed, total } = detail ? agreement(detail.councilVotes, vote) : { agreed: 0, total: 0 };
   return (
     <Card style={{ gap: Spacing.three }}>
-      <ThemedText type="smallBold" style={{ fontSize: 18 }}>
+      <ThemedText type="heading" style={{ fontSize: 23, lineHeight: 29 }}>
         You voted {you}. The {bodyName} {bill.outcome === 'passed' ? 'passed' : 'rejected'} it.
       </ThemedText>
       <ThemedText themeColor="textSecondary">
@@ -219,7 +219,7 @@ function RevealPanel({ reveal, bodyName, onNext }: { reveal: Reveal; bodyName: s
         {bill.decided_on ? ` (decided ${formatDate(bill.decided_on)})` : ''}.
         {total ? ` ${agreed} of ${total} members voted like you.` : ''}
       </ThemedText>
-      {detail ? <TallyBar rows={detail.councilVotes} /> : null}
+      {detail ? <Tally rows={detail.councilVotes} myVote={vote} /> : null}
       <CommunityResult result={reveal.community} />
       <View style={styles.actions}>
         <Button

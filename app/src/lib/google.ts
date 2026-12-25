@@ -7,7 +7,7 @@ import { supabase } from './supabase';
 /** Hidden until the Google provider is configured in Supabase (see README, "Google sign-in"). */
 export const googleAuthEnabled = process.env.EXPO_PUBLIC_GOOGLE_AUTH === 'true';
 
-/** The Google account already belongs to another VoteReal account, so it can't be attached to this one. */
+/** The Google account already belongs to another Open Seat account, so it can't be attached to this one. */
 export const ALREADY_USED = 'identity_already_exists';
 
 export class GoogleAuthError extends Error {
@@ -21,7 +21,7 @@ const redirectTo = (path: string) =>
 
 /**
  * mode 'link': attach Google to the current (anonymous) account, so its votes are kept.
- * mode 'signIn': switch to the VoteReal account that already uses this Google login.
+ * mode 'signIn': switch to the Open Seat account that already uses this Google login.
  * On the web this leaves the page and comes back to returnTo; that page should call takeRedirectError().
  */
 export async function continueWithGoogle(mode: 'link' | 'signIn', returnTo = '/settings'): Promise<void> {

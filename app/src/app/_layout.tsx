@@ -1,9 +1,11 @@
 import { DarkTheme, DefaultTheme, router, Stack, ThemeProvider, usePathname } from 'expo-router';
+import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, useColorScheme, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
+import { APP_FONTS } from '@/constants/fonts';
 import { Colors, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { setPendingLink } from '@/lib/pending-link';
@@ -18,7 +20,7 @@ export default function RootLayout() {
   const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
   const colors = Colors[scheme === 'dark' ? 'dark' : 'light'];
   return (
-    <ThemeProvider value={{ ...base, colors: { ...base.colors, background: colors.background, primary: colors.accent } }}>
+    <ThemeProvider value={{ ...base, colors: { ...base.colors, background: colors.background, card: colors.background, primary: colors.accent } }}>
       <SessionProvider>
         <Root />
       </SessionProvider>
@@ -28,7 +30,9 @@ export default function RootLayout() {
 
 function Root() {
   const { session, startAnonymous } = useSession();
-  const ready = session !== undefined || !isConfigured;
+  // Wait for the font so text doesn't jump; if it can't load, carry on with the system font.
+  const [fontsLoaded, fontError] = useFonts(APP_FONTS);
+  const ready = (session !== undefined || !isConfigured) && (fontsLoaded || !!fontError);
   const userId = session?.user.id;
 
   // Opened from a shared link (e.g. /bill/…) without an account: start one quietly and show that page,
@@ -90,8 +94,8 @@ const detailOptions = () => ({
 function HomeButton() {
   const theme = useTheme();
   return (
-    <Pressable accessibilityRole="link" accessibilityLabel="Go to VoteReal home" onPress={() => router.replace('/')} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: Spacing.two }}>
-      <ThemedText style={{ color: theme.accent, fontWeight: 600 }}>‹ VoteReal</ThemedText>
+    <Pressable accessibilityRole="link" accessibilityLabel="Go to Open Seat home" onPress={() => router.replace('/')} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: Spacing.two }}>
+      <ThemedText style={{ color: theme.accent, fontWeight: 600 }}>‹ Open Seat</ThemedText>
     </Pressable>
   );
 }

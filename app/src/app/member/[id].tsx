@@ -84,7 +84,7 @@ export default function MemberScreen() {
                     {useC ? ' split votes' : ''}
                   </ThemedText>
                 </View>
-                <Meter value={c ? a / c : 0} tone={c && a / c >= 0.5 ? 'yes' : 'no'} />
+                <Meter value={c ? a / c : 0} />
               </View>
             );
           })}

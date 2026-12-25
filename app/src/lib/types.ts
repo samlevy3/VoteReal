@@ -152,7 +152,7 @@ export interface Alignment {
   contested_compared: number;
 }
 
-/** VoteReal users' votes on a bill. yes/no stay null until 10 people have voted. */
+/** Open Seat users' votes on a bill. yes/no stay null until 10 people have voted. */
 export interface Community {
   total: number;
   yes: number | null;

@@ -29,7 +29,7 @@ const fmtDate = (d: string) =>
 
 export function homePreview(site: string): Preview {
   return {
-    title: 'VoteReal: vote on your city council’s bills',
+    title: 'Open Seat: vote on your city council’s bills',
     description: 'Vote on the bills your city council is deciding, then see which councilmembers vote like you.',
     url: `${site}/`,
   };
@@ -57,7 +57,7 @@ export function metaTags(p: Preview, site: string): string {
   return [
     `<meta name="description" content="${d}">`,
     `<meta property="og:type" content="website">`,
-    `<meta property="og:site_name" content="VoteReal">`,
+    `<meta property="og:site_name" content="Open Seat">`,
     `<meta property="og:title" content="${t}">`,
     `<meta property="og:description" content="${d}">`,
     `<meta property="og:url" content="${esc(p.url)}">`,

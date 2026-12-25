@@ -156,7 +156,7 @@ export function myReps(members: Member[], districtId: string | null | undefined)
   return [...mine, ...atLarge];
 }
 
-/** Aggregate VoteReal votes (only returned for bills with at least 25 voters). */
+/** Aggregate Open Seat votes (only returned for bills with at least 25 voters). */
 export async function fetchCommunity(billIds: string[]): Promise<Map<string, Community>> {
   if (!billIds.length) return new Map();
   const rows = await supabase

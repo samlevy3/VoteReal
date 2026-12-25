@@ -1,10 +1,12 @@
 import { router, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { SeatMark } from '@/components/seat-arc';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card } from '@/components/ui';
+import { APP_FONT } from '@/constants/fonts';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { castVote, fetchSampleBill, useLoad } from '@/lib/data';
@@ -15,6 +17,7 @@ import { emailAuthEnabled } from '@/lib/supabase';
 
 export default function SignIn() {
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
   const { startAnonymous, sendEmailCode, verifyEmailCode, jurisdictions } = useSession();
   const [mode, setMode] = useState<'start' | 'email' | 'code'>('start');
   const [email, setEmail] = useState('');
@@ -70,19 +73,21 @@ export default function SignIn() {
   const input = [styles.input, { color: theme.text, borderColor: theme.border, backgroundColor: theme.backgroundElement }];
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: theme.background }]}>
+    <SafeAreaView edges={['top', 'left', 'right']} style={[styles.safe, { backgroundColor: theme.brand }]}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={styles.wrap} keyboardShouldPersistTaps="handled">
-        <View style={{ gap: Spacing.two }}>
-          <ThemedText type="title" accessibilityRole="header">
-            VoteReal
+        <ScrollView contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled">
+        <View style={styles.hero}>
+          <SeatMark width={132} color={theme.brandText} yours="#FFFFFF" />
+          <ThemedText type="title" accessibilityRole="header" style={{ color: theme.brandText }}>
+            Open Seat
           </ThemedText>
-          <ThemedText style={{ fontSize: 19, lineHeight: 27 }} themeColor="textSecondary">
-            Vote on the same bills as your city council, then see who voted like you.
+          <ThemedText style={{ fontSize: 19, lineHeight: 27, color: theme.brandText }}>
+            Vote on the same bills as your city council, then see who votes like you.
             {jurisdictions.length ? ` Now in ${jurisdictions.map((j) => j.name).join(', ')}.` : ''}
           </ThemedText>
         </View>
-
+        <View style={[styles.sheet, { backgroundColor: theme.background }]}>
+        <View style={[styles.wrap, { paddingBottom: insets.bottom + Spacing.four }]}>
         {mode === 'start' && sample?.ai_summary ? (
           <Card style={{ gap: Spacing.three }}>
             <ThemedText type="small" themeColor="textSecondary">
@@ -153,6 +158,8 @@ export default function SignIn() {
             </ThemedText>
           ) : null}
         </View>
+        </View>
+        </View>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -161,6 +168,8 @@ export default function SignIn() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
-  wrap: { flexGrow: 1, gap: Spacing.four, justifyContent: 'space-between', padding: Spacing.four, maxWidth: 520, width: '100%', alignSelf: 'center' },
-  input: { borderWidth: 1, borderRadius: 12, paddingHorizontal: Spacing.three, paddingVertical: 14, fontSize: 17 },
+  hero: { gap: Spacing.three, paddingHorizontal: Spacing.four, paddingTop: Spacing.five, paddingBottom: Spacing.five, maxWidth: 520, width: '100%', alignSelf: 'center' },
+  sheet: { flexGrow: 1, borderTopLeftRadius: 28, borderTopRightRadius: 28 },
+  wrap: { flexGrow: 1, gap: Spacing.four, padding: Spacing.four, maxWidth: 520, width: '100%', alignSelf: 'center' },
+  input: { fontFamily: APP_FONT, borderWidth: 1, borderRadius: 12, paddingHorizontal: Spacing.three, paddingVertical: 14, fontSize: 17 },
 });

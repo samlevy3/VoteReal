@@ -36,7 +36,7 @@ export default function CouncilScreen() {
 
   return (
     <Screen refreshControl={<RefreshControl refreshing={rows.refreshing} onRefresh={rows.reload} />}>
-      <View>
+      <View style={{ gap: Spacing.one }}>
         <ThemedText type="subtitle" accessibilityRole="header">
           Your council
         </ThemedText>
@@ -140,7 +140,7 @@ function MemberRow({ m, seatLabel }: { m: Alignment; seatLabel: string | null })
           </ThemedText>
           {x.compared ? (
             <>
-              {x.compared >= MIN_SHARED ? <Meter value={share} tone={share >= 0.5 ? 'yes' : 'no'} /> : null}
+              {x.compared >= MIN_SHARED ? <Meter value={share} /> : null}
               <ThemedText type="small" themeColor="textSecondary">
                 Agreed on {x.agreed} of {x.compared} {x.contested ? 'split votes' : x.compared === 1 ? 'vote' : 'votes'}
               </ThemedText>

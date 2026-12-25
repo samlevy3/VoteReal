@@ -9,14 +9,17 @@ import { Platform } from 'react-native';
 
 export const Colors = {
   light: {
-    text: '#11131A',
-    background: '#F7F7F4',
+    text: '#17181C',
+    background: '#F2F3F4',
     backgroundElement: '#FFFFFF',
     backgroundSelected: '#E7E8EC',
-    textSecondary: '#5E6470',
+    textSecondary: '#565A64',
     border: '#E2E3E7',
-    accent: '#2B59C3',
-    accentText: '#FFFFFF',
+    /** Orange for text, links and outlines: dark enough to read. */
+    accent: '#B23C08',
+    /** The brand orange, for fills. Always with brandText on top. */
+    brand: '#FF6A2B',
+    brandText: '#17181C',
     yes: '#187A42',
     yesSoft: '#E3F4EA',
     no: '#B93A33',
@@ -30,8 +33,9 @@ export const Colors = {
     backgroundSelected: '#2A2D34',
     textSecondary: '#A6ABB5',
     border: '#2A2D34',
-    accent: '#7DA2FF',
-    accentText: '#0E0F12',
+    accent: '#FF9466',
+    brand: '#FF6A2B',
+    brandText: '#17181C',
     yes: '#4CC67F',
     yesSoft: '#16301F',
     no: '#FF7A70',

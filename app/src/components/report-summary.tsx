@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Modal, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { APP_FONT } from '@/constants/fonts';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { reportSummary, type ReportReason } from '@/lib/data';
@@ -86,7 +87,7 @@ function ReportSheet({ billId, visible, onClose, onSent }: { billId: string; vis
             </Pressable>
           </View>
           <ThemedText themeColor="textSecondary">
-            Reports go to the person who runs VoteReal. If several signed-in people say a summary is wrong, it’s hidden until it’s fixed.
+            Reports go to the person who runs Open Seat. If several signed-in people say a summary is wrong, it’s hidden until it’s fixed.
           </ThemedText>
 
           <View accessibilityRole="radiogroup" style={{ gap: Spacing.two }}>
@@ -137,5 +138,5 @@ const styles = StyleSheet.create({
   option: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three, borderWidth: 1, borderRadius: 12, padding: Spacing.three },
   radio: { width: 20, height: 20, borderRadius: 10, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   radioDot: { width: 10, height: 10, borderRadius: 5 },
-  note: { minHeight: 88, borderWidth: 1, borderRadius: 12, padding: Spacing.three, fontSize: 16, textAlignVertical: 'top' },
+  note: { fontFamily: APP_FONT, minHeight: 88, borderWidth: 1, borderRadius: 12, padding: Spacing.three, fontSize: 16, textAlignVertical: 'top' },
 });

@@ -80,8 +80,8 @@ export function NotificationSettings() {
           <>
             <ThemedText>
               {web
-                ? 'Notifications are blocked for VoteReal. Allow them in your browser or phone settings, then come back here.'
-                : 'Notifications are off for VoteReal in your phone settings.'}
+                ? 'Notifications are blocked for Open Seat. Allow them in your browser or phone settings, then come back here.'
+                : 'Notifications are off for Open Seat in your phone settings.'}
             </ThemedText>
             {!web ? <Button label="Open settings" variant="secondary" onPress={() => Linking.openSettings()} /> : null}
           </>
@@ -100,12 +100,12 @@ function InstallSteps() {
   const steps = [
     isAnonymous ? 'Sign in with Google under Account, below. The Home Screen app starts fresh, and signing in there brings your votes over.' : null,
     'Tap the Share button in Safari, then “Add to Home Screen”.',
-    'Open VoteReal from your Home Screen and sign in with the same account.',
+    'Open Open Seat from your Home Screen and sign in with the same account.',
     'Come back to Settings there and tap “Turn on notifications”.',
   ].filter((s): s is string => !!s);
   return (
     <View style={{ gap: Spacing.two }}>
-      <ThemedText>On iPhone, notifications work once VoteReal is on your Home Screen:</ThemedText>
+      <ThemedText>On iPhone, notifications work once Open Seat is on your Home Screen:</ThemedText>
       {steps.map((s, i) => (
         <View key={s} style={styles.step}>
           <ThemedText themeColor="textSecondary">{i + 1}.</ThemedText>

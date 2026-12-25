@@ -1,4 +1,4 @@
-# VoteReal app
+# Open Seat app
 
 Expo SDK 58 · Expo Router · TypeScript · Supabase
 

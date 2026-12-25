@@ -53,8 +53,8 @@ describe('tags', () => {
   });
 
   it('replaces the shell title and adds tags to the head', () => {
-    const html = withPreview('<html><head><title>VoteReal</title></head><body></body></html>', homePreview(SITE), SITE);
-    expect(html).toContain('<title>VoteReal: vote on your city council’s bills</title>');
+    const html = withPreview('<html><head><title>Open Seat</title></head><body></body></html>', homePreview(SITE), SITE);
+    expect(html).toContain('<title>Open Seat: vote on your city council’s bills</title>');
     expect(html.indexOf('og:title')).toBeLessThan(html.indexOf('</head>'));
     expect(html.match(/<title>/g)).toHaveLength(1);
   });

@@ -9,7 +9,7 @@ import { ShareButton } from '@/components/share-button';
 import { billUrl } from '@/lib/share';
 import { ContactReps } from '@/components/contact-reps';
 import { ExternalLink } from '@/components/external-link';
-import { agreement, RollCall, TallyBar } from '@/components/roll-call';
+import { agreement, RollCall, Tally } from '@/components/roll-call';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Empty, formatDate, Loading, Screen, SectionLabel } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
@@ -87,7 +87,7 @@ export default function BillScreen() {
     <Screen edges={['left', 'right']} footer={footer} footerAboveTabs={false} topKey={isNew && myVote ? 'voted' : 'reading'} refreshControl={<RefreshControl refreshing={detail.refreshing} onRefresh={detail.reload} />}>
       {isNew && myVote === null ? (
         <View style={{ gap: Spacing.one }}>
-          <ThemedText type="smallBold" style={{ fontSize: 18 }}>
+          <ThemedText type="subtitle" accessibilityRole="header">
             How would you vote?
           </ThemedText>
           <ThemedText themeColor="textSecondary">
@@ -95,14 +95,14 @@ export default function BillScreen() {
           </ThemedText>
           {isAnonymous && googleAuthEnabled ? (
             <Pressable accessibilityRole="button" onPress={() => continueWithGoogle('signIn', `/bill/${bill.id}`).catch(() => {})} style={{ minHeight: 44, justifyContent: 'center' }}>
-              <ThemedText type="linkPrimary">Already use VoteReal? Sign in</ThemedText>
+              <ThemedText type="linkPrimary">Already use Open Seat? Sign in</ThemedText>
             </Pressable>
           ) : null}
         </View>
       ) : null}
       {isNew && myVote ? (
         <Card style={{ gap: Spacing.three }}>
-          <ThemedText type="smallBold" style={{ fontSize: 20, lineHeight: 27 }}>
+          <ThemedText type="heading" style={{ fontSize: 23, lineHeight: 29 }}>
             You voted {myVote.vote ? 'Yes' : 'No'}.{' '}
             {canSeeResult ? `The ${body} ${bill.outcome === 'passed' ? 'passed' : 'rejected'} it ${bill.yes_count}–${bill.no_count}.` : `The ${body} hasn't decided yet.`}
           </ThemedText>
@@ -110,7 +110,7 @@ export default function BillScreen() {
             {canSeeResult && alike ? `${alike.agreed} of ${alike.total} members voted like you. ` : ''}
             Vote on a few more and you&apos;ll see who votes like you most often.
           </ThemedText>
-          {canSeeResult && councilVotes.length ? <TallyBar rows={councilVotes} /> : null}
+          {canSeeResult && councilVotes.length ? <Tally rows={councilVotes} myVote={myVote.vote} /> : null}
         </Card>
       ) : null}
       <BillCard bill={bill} revealOutcome={canSeeResult} detailed />
@@ -131,7 +131,7 @@ export default function BillScreen() {
         </Card>
       ) : (
         <Card>
-          <ThemedText type="smallBold" style={{ fontSize: 18 }}>
+          <ThemedText type="heading">
             You voted {myVote.vote ? 'Yes' : 'No'}
             {myVote.before_decision ? ' before the council did' : ''}.
           </ThemedText>

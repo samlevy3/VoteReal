@@ -10,7 +10,7 @@ self.addEventListener('push', (event) => {
     // Browsers require something to be shown for every push.
   }
   event.waitUntil(
-    self.registration.showNotification(n.title || 'VoteReal', {
+    self.registration.showNotification(n.title || 'Open Seat', {
       body: n.body || 'There is news about bills in your city.',
       icon: '/icon-192.png',
       badge: '/badge.png',

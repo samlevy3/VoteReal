@@ -174,11 +174,11 @@ function SelectChip({ label, selected, onPress, small }: { label: string; select
         styles.chip,
         small && styles.chipSmall,
         {
-          backgroundColor: selected ? theme.accent : theme.backgroundElement,
-          borderColor: selected ? theme.accent : theme.border,
+          backgroundColor: selected ? theme.text : theme.backgroundElement,
+          borderColor: selected ? theme.text : theme.border,
         },
       ]}>
-      <ThemedText type="small" style={{ color: selected ? theme.accentText : theme.text, fontWeight: selected ? 600 : 400 }}>
+      <ThemedText type="small" style={{ color: selected ? theme.background : theme.text, fontWeight: selected ? 600 : 400 }}>
         {selected ? '✓ ' : ''}
         {label}
       </ThemedText>
@@ -212,7 +212,7 @@ function ToggleLine({ label, hint, value, onChange }: { label: string; hint: str
           {hint}
         </ThemedText>
       </View>
-      <Switch value={value} onValueChange={onChange} accessibilityLabel={label} trackColor={{ true: theme.accent, false: theme.border }} />
+      <Switch value={value} onValueChange={onChange} accessibilityLabel={label} trackColor={{ true: theme.brand, false: theme.border }} />
     </Pressable>
   );
 }
@@ -263,7 +263,7 @@ export function FilterSheet({
             { backgroundColor: theme.background, paddingTop: Platform.OS === 'ios' ? Spacing.three : insets.top + Spacing.three },
           ]}>
           <View style={styles.header}>
-            <ThemedText type="subtitle" style={{ fontSize: 24 }} accessibilityRole="header">
+            <ThemedText type="subtitle" accessibilityRole="header">
               Filters
             </ThemedText>
             <Pressable accessibilityRole="button" onPress={() => onChange(NO_FILTERS)} style={{ minHeight: 44, justifyContent: 'center' }}>

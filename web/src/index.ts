@@ -1,4 +1,4 @@
-// VoteReal web: static assets with app routing (every route gets the app with a 200), plus link previews.
+// Open Seat web: static assets with app routing (every route gets the app with a 200), plus link previews.
 // Only /bill/* reaches this code (run_worker_first in wrangler.jsonc); everything else is served straight
 // from the assets. For a bill page we take the app shell and swap in that bill's title and summary.
 import { billPreview, esc, metaTags, type PreviewBill } from './preview';

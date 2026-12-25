@@ -15,7 +15,7 @@ export function SaveWithGoogle() {
   async function handle(err: unknown) {
     if (err instanceof GoogleAuthError && err.code === ALREADY_USED) {
       const ok = await confirmAction(
-        'That Google account already has VoteReal votes',
+        'That Google account already has Open Seat votes',
         'Sign in to it instead? Votes you made here without signing in won’t carry over.',
         'Sign in',
       );

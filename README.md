@@ -1,8 +1,8 @@
-# VoteReal
+# Open Seat
 
 Vote on the same bills as your city council, then see who voted like you.
 
-VoteReal covers **Seattle**, **Washington, DC** and **San Francisco**. Every bill is shown in the city's own words, with no AI summaries, and links to the official record. You can vote on:
+Open Seat covers **Seattle**, **Washington, DC** and **San Francisco**. Every bill is shown in the city's own words, with no AI summaries, and links to the official record. You can vote on:
 
 - **Upcoming bills** before the council does. You get a notification when it decides.
 - **Recently decided bills**, with the result hidden until you've voted.
@@ -122,7 +122,7 @@ One-time setup for the web:
 2. Save it as the repo secret `VAPID_PRIVATE_KEY`. Never commit it. The public half is derived and published for you.
 3. Run the "Send a test notification" workflow once. Turn notifications on in Settings, then run it again to get a test on that device.
 
-Changing the key later signs every browser out of notifications until its owner next opens VoteReal.
+Changing the key later signs every browser out of notifications until its owner next opens Open Seat.
 
 ## Tests
 
