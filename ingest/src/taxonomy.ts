@@ -39,7 +39,8 @@ export const IMPACT_HINTS: Record<keyof typeof IMPACTS, string> = {
 
 /** Words that must appear in the quoted evidence before a group is tagged. */
 export const IMPACT_WORDS: Record<keyof typeof IMPACTS, RegExp> = {
-  renters: /tenan|renter|rental|lease|lessee|evict|rent /i,
+  // Not bare "rental": car rentals aren't tenants.
+  renters: /tenan|\brenters?\b|rental (unit|housing|propert|assist|agreement)|rent (increase|control|stabil)|residential lease|evict/i,
   homeowners: /homeowner|landlord|housing provider|property owner|owner of (the |a )?(real )?property|real property tax|condominium|unit owner|mortgag|homestead|owner-occup/i,
   families: /child|parent|famil|minor|guardian|infant|pupil|foster/i,
   students: /student|college|universit|postsecondary|pupil/i,
