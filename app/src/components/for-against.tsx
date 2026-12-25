@@ -26,7 +26,9 @@ export function ForAgainst({ bill, defaultOpen = false }: { bill: Bill; defaultO
   const [open, setOpen] = useState(defaultOpen);
   if (bill.ai_hidden) return null;
   // Records saved before counts were added are skipped until the next ingest rewrites them.
-  const record = bill.ai_record?.totals ? bill.ai_record : null;
+  // A record with no witnesses (e.g. the hearing was on last session's version) says less than the tradeoffs do.
+  const t = bill.ai_record?.totals;
+  const record = t && t.support + t.oppose + t.mixed > 0 ? bill.ai_record : null;
   const tradeoffs = record ? null : bill.ai_tradeoffs;
   if (!record && !tradeoffs) return null;
   const report = [...(bill.documents ?? [])].reverse().find((d) => /committee report/i.test(d.label));
@@ -81,8 +83,8 @@ export function ForAgainst({ bill, defaultOpen = false }: { bill: Bill; defaultO
           <List label="What it would do" items={tradeoffs.does} />
           <List label="What it would cost or limit" items={tradeoffs.costs} />
           <ThemedText type="small" themeColor="textSecondary">
-            Written by AI from the bill text, with the same number of points on each side. There’s no public hearing record
-            for this bill yet. It can contain mistakes.
+            Written by AI from the bill text, with the same number of points on each side. We don’t have public
+            testimony for this bill. It can contain mistakes.
           </ThemedText>
           <ReportSummaryLink billId={bill.id} />
         </View>

@@ -158,7 +158,7 @@ describe('for and against', () => {
   });
 
   const w = (kind: string, name: string, organization: string, stance: string, reason = 'A reason.') => ({ kind, name, organization, stance, reason });
-  const long = report + ' Ana Ruiz, DC Tenants Union. Bo Lee, public witness, testified in support. Cy Day, public witness, opposed it. Dee Fox, Apartment and Office Building Association of Metropolitan Washington, testified in opposition.';
+  const long = report + ' Ana Ruiz, DC Tenants Union, testified in support. Bo Lee, public witness, testified in support. Cy Day, public witness, opposed it. Dee Fox, Apartment and Office Building Association of Metropolitan Washington, testified in opposition.';
 
   it('names organizations, only counts residents, and drops anyone the report does not name', () => {
     const r = parseRecord(
