@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ComponentRef, type ReactNode } from 'react';
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, View, type ScrollViewProps, type ViewProps } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets, type Edge } from 'react-native-safe-area-context';
 
@@ -12,15 +12,20 @@ export function Screen({
   scroll = true,
   edges = ['top', 'left', 'right'],
   footer,
+  topKey,
   ...rest
-}: { children: ReactNode; scroll?: boolean; edges?: Edge[]; /** Stays in view above the tab bar. */ footer?: ReactNode } & ScrollViewProps) {
+}: { children: ReactNode; scroll?: boolean; edges?: Edge[]; /** Stays in view above the tab bar. */ footer?: ReactNode; /** Scrolls back to the top when this changes. */ topKey?: string } & ScrollViewProps) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
+  const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
+  useEffect(() => {
+    scroller.current?.scrollTo({ y: 0, animated: false });
+  }, [topKey]);
   const inner = <View style={styles.inner}>{children}</View>;
   return (
     <SafeAreaView edges={edges} style={[styles.screen, { backgroundColor: theme.background }]}>
       {scroll ? (
-        <ScrollView contentContainerStyle={[styles.scroll, footer ? { paddingBottom: Spacing.four } : null]} {...rest}>
+        <ScrollView ref={scroller} contentContainerStyle={[styles.scroll, footer ? { paddingBottom: Spacing.four } : null]} {...rest}>
           {inner}
         </ScrollView>
       ) : (

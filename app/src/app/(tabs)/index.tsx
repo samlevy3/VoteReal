@@ -124,7 +124,8 @@ export default function VoteScreen() {
   ) : undefined;
 
   return (
-    <Screen key={voting ? current.id : 'idle'} footer={voteBar} refreshControl={<RefreshControl refreshing={feed.refreshing} onRefresh={feed.reload} />}>
+    // topKey, not key: remounting would close the filter menu while someone is using it.
+    <Screen topKey={voting ? current.id : 'idle'} footer={voteBar} refreshControl={<RefreshControl refreshing={feed.refreshing} onRefresh={feed.reload} />}>
       {header}
       {feed.error ? <ErrorNote message={feed.error} onRetry={feed.reload} /> : null}
 
