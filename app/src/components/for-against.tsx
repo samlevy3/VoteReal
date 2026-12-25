@@ -25,7 +25,8 @@ export function ForAgainst({ bill, defaultOpen = false }: { bill: Bill; defaultO
   const theme = useTheme();
   const [open, setOpen] = useState(defaultOpen);
   if (bill.ai_hidden) return null;
-  const record = bill.ai_record;
+  // Records saved before counts were added are skipped until the next ingest rewrites them.
+  const record = bill.ai_record?.totals ? bill.ai_record : null;
   const tradeoffs = record ? null : bill.ai_tradeoffs;
   if (!record && !tradeoffs) return null;
   const report = [...(bill.documents ?? [])].reverse().find((d) => /committee report/i.test(d.label));
@@ -55,9 +56,9 @@ export function ForAgainst({ bill, defaultOpen = false }: { bill: Bill; defaultO
               {record.executive.summary ? `. ${record.executive.summary}` : '.'}
             </ThemedText>
           ) : null}
-          <Side label="Supported" color={theme.yes} people={record.support} empty="No one testified in support." />
-          <Side label="Opposed" color={theme.no} people={record.oppose} empty="No one testified against it." />
-          {record.mixed.length ? <Side label="Mixed views" color={theme.textSecondary} people={record.mixed} empty="" /> : null}
+          <Side label="Supported" color={theme.yes} people={record.support} total={record.totals.support} residents={record.residents.support} empty="No one listed in the report." />
+          <Side label="Opposed" color={theme.no} people={record.oppose} total={record.totals.oppose} residents={record.residents.oppose} empty="No one listed in the report." />
+          {record.totals.mixed ? <Side label="Mixed views" color={theme.textSecondary} people={record.mixed} total={record.totals.mixed} residents={record.residents.mixed} empty="" /> : null}
           <ThemedText type="small" themeColor="textSecondary">
             From the committee report, which committee staff write after the public hearing. Testimony tends to come from
             organized groups. Pulled out by AI, with each name checked against the report.
@@ -90,28 +91,32 @@ export function ForAgainst({ bill, defaultOpen = false }: { bill: Bill; defaultO
   );
 }
 
-function Side({ label, color, people, empty }: { label: string; color: string; people: Position[]; empty: string }) {
+function Side({ label, color, people, total, residents, empty }: { label: string; color: string; people: Position[]; total: number; residents: number; empty: string }) {
+  const others = Math.max(0, total - residents - people.length);
+  const rest = [
+    residents ? `${residents} ${residents === 1 ? 'resident' : 'residents'}` : '',
+    others ? `${others} more from organizations` : '',
+  ].filter(Boolean);
   return (
     <View style={{ gap: Spacing.one }}>
       <View style={styles.sideLabel}>
         <View style={[styles.dot, { backgroundColor: color }]} />
         <ThemedText type="smallBold">
           {label}
-          {people.length ? ` (${people.length})` : ''}
+          {total ? ` (${total})` : ''}
         </ThemedText>
       </View>
-      {people.length ? (
-        people.map((p) => (
-          <ThemedText key={p.who} type="small" style={styles.item}>
-            <ThemedText type="smallBold">{p.who}: </ThemedText>
-            {p.reason}
-          </ThemedText>
-        ))
-      ) : (
-        <ThemedText type="small" themeColor="textSecondary" style={styles.item}>
-          {empty}
+      {people.map((p) => (
+        <ThemedText key={p.who} type="small" style={styles.item}>
+          <ThemedText type="smallBold">{p.who}: </ThemedText>
+          {p.reason}
         </ThemedText>
-      )}
+      ))}
+      {rest.length || !total ? (
+        <ThemedText type="small" themeColor="textSecondary" style={styles.item}>
+          {total ? `${people.length ? 'Plus ' : ''}${rest.join(' and ')}` : empty}
+        </ThemedText>
+      ) : null}
     </View>
   );
 }

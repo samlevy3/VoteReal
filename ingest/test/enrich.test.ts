@@ -157,30 +157,52 @@ describe('for and against', () => {
     expect(parseTradeoffs(undefined)).toBeNull();
   });
 
-  it('drops anyone the report does not name, and duplicates', () => {
+  const w = (kind: string, name: string, organization: string, stance: string, reason = 'A reason.') => ({ kind, name, organization, stance, reason });
+  const long = report + ' Ana Ruiz, DC Tenants Union. Bo Lee, public witness, testified in support. Cy Day, public witness, opposed it. Dee Fox, Apartment and Office Building Association of Metropolitan Washington.';
+
+  it('names organizations, only counts residents, and drops anyone the report does not name', () => {
     const r = parseRecord(
       {
         executive: { stance: 'support', summary: 'The housing department supported the bill.' },
-        support: [
-          { who: 'DC Tenants Union', reason: 'Protects renters from sudden increases.' },
-          { who: 'Greater Washington Housing Coalition', reason: 'Made up.' },
-          { who: 'dc tenants union', reason: 'Duplicate.' },
+        witnesses: [
+          w('organization', 'Ana Ruiz', 'DC Tenants Union', 'support'),
+          w('organization', 'Ana Ruiz', 'DC Tenants Union', 'support'), // duplicate
+          w('resident', 'Bo Lee', '', 'support'),
+          w('organization', 'Zed Quill', 'Greater Housing Coalition', 'support'), // invented
+          w('organization', 'Dee Fox', 'Apartment and Office Building Association of Metropolitan Washington', 'oppose'),
+          w('resident', 'Cy Day', '', 'unclear'),
         ],
-        oppose: [{ who: 'Apartment and Office Building Association of Metropolitan Washington', reason: 'Raises costs for owners.' }],
-        mixed: [],
       },
-      report,
-    );
-    expect(r?.support.map((p) => p.who)).toEqual(['DC Tenants Union']);
-    expect(r?.oppose).toHaveLength(1);
-    expect(r?.executive).toEqual({ stance: 'support', summary: 'The housing department supported the bill.' });
+      long,
+    )!;
+    expect(r.support.map((p) => p.who)).toEqual(['DC Tenants Union']);
+    expect(r.oppose).toHaveLength(1);
+    expect(r.totals).toEqual({ support: 2, oppose: 1, mixed: 0 });
+    expect(r.residents).toEqual({ support: 1, oppose: 0, mixed: 0 });
+    expect(JSON.stringify(r)).not.toMatch(/Bo Lee|Ana Ruiz|Cy Day/);
   });
 
-  it('returns no record when nothing usable remains or no report was given', () => {
-    expect(parseRecord({ executive: { stance: 'not_stated' }, support: [{ who: 'Invented Group', reason: 'x' }], oppose: [], mixed: [] }, report)).toBeNull();
-    const content = [{ type: 'tool_use', name: 'record_bill_summary', input: { ...goodInput(), record: { executive: { stance: 'support' }, support: [], oppose: [], mixed: [] } } }];
+  it('counts everyone even when only six are listed', () => {
+    const orgs = Array.from({ length: 9 }, (_, i) => `Group${i}x`);
+    const text = orgs.map((o, i) => `Person${i}x, ${o}, testified in support.`).join(' ');
+    const r = parseRecord({ executive: { stance: 'not_stated' }, witnesses: orgs.map((o, i) => w('organization', `Person${i}x`, o, 'support')) }, text)!;
+    expect(r.support).toHaveLength(6);
+    expect(r.totals.support).toBe(9);
+  });
+
+  it('requires a record when there is a report, and never invents one without', () => {
+    const tool = (c: EnrichCandidate) => (buildRequest(c).params.tools[0] as { input_schema: { required: readonly string[] } }).input_schema.required;
+    expect(tool(cand('1'))).not.toContain('record');
+    expect(tool(cand('1', { recordText: report }))).toContain('record');
+    const content = [{ type: 'tool_use', name: 'record_bill_summary', input: { ...goodInput(), record: { executive: { stance: 'support' }, witnesses: [] } } }];
     expect(parseAiOutput(content, null)?.record).toBeNull();
     expect(parseAiOutput(content, report)?.record?.executive.stance).toBe('support');
+    expect(parseRecord({ executive: { stance: 'not_stated' }, witnesses: [w('organization', 'Nobody Real', 'Invented Group', 'support')] }, report)).toBeNull();
+  });
+
+  it('shows no tradeoffs when the model was unsure about the bill', () => {
+    const content = [{ type: 'tool_use', name: 'record_bill_summary', input: { ...goodInput(), confidence: 'low' } }];
+    expect(parseAiOutput(content)?.tradeoffs).toBeNull();
   });
 
   it('sends the hearing record to the model and re-summarizes when it changes', () => {

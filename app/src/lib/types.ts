@@ -87,6 +87,9 @@ export interface AiRecord {
   support: Position[];
   oppose: Position[];
   mixed: Position[];
+  /** Everyone on each side; `residents` of them spoke for themselves and are counted, not named. */
+  totals: Record<'support' | 'oppose' | 'mixed', number>;
+  residents: Record<'support' | 'oppose' | 'mixed', number>;
 }
 export interface AiTradeoffs {
   does: string[];

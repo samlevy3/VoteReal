@@ -8,7 +8,7 @@ import { isSubject, SUBJECT_IDS, SUBJECTS, type SubjectId } from './subjects.ts'
 
 export const AI_MODEL = 'claude-haiku-5-5';
 /** Bump when the prompt or schema changes; every bill is regenerated on the next run. */
-export const PROMPT_VERSION = 'v6';
+export const PROMPT_VERSION = 'v7';
 const MAX_TEXT_CHARS = 40_000; // ~10k tokens of bill text, well under the 100k price threshold
 const MAX_PER_BATCH = 1_000;
 
@@ -28,6 +28,10 @@ export interface AiRecord {
   support: { who: string; reason: string }[];
   oppose: { who: string; reason: string }[];
   mixed: { who: string; reason: string }[];
+  /** Everyone on each side, including those not listed above. */
+  totals: { support: number; oppose: number; mixed: number };
+  /** How many of them were residents speaking for themselves. They're counted, never named. */
+  residents: { support: number; oppose: number; mixed: number };
 }
 
 /** What the bill would do vs. what it would cost or limit, from the bill text. Same length on both sides. */
@@ -108,15 +112,19 @@ Rules:
   for internal government matters, contracts, property deals, and ceremonial items.
 - Mark routine = true only for ceremonial or housekeeping items with little policy effect: naming or designating places,
   extending a deadline or property-disposition authority, confirming appointments, accepting grants, or technical corrections.
-- tradeoffs: from the bill text only. "does" lists what the bill would do and for whom; "costs" lists what it would cost,
-  require, or restrict, and for whom (including public money if the text says so). Give the same number of items on each
-  side, 2 or 3, each one short sentence. Name no organizations or people, quote no one, predict nothing the text doesn't
-  state, and never say whether the bill is a good idea. For ceremonial or purely technical items, return empty lists.
-- record: only when a committee report excerpt is provided; otherwise leave it out. List those who testified or
-  submitted comments, under support, oppose or mixed, using names exactly as the report writes them (a person's name,
-  or an organization), each with one short reason taken from the report. Give the executive's (Mayor's or agencies')
-  position as the report states it, or not_stated. Never include anyone the report does not name. If the report says
-  no one testified, return empty lists.`;
+- tradeoffs: from the bill text only. "does" lists the main things the bill would achieve and for whom; "costs" lists the
+  real burdens: money, taxes or fees, new duties, lost rights or options, and who bears them. Give the same number of
+  items on each side, 1 to 3, each one short sentence. Leave out procedure and filler (effective dates, expiry dates,
+  fiscal impact statements, notice formalities). Don't list the same provision on both sides. Name no organizations or
+  people, quote no one, predict nothing the text doesn't state, and never say whether the bill is a good idea. If there
+  is no real burden to name, or the item is ceremonial or purely technical, return empty lists.
+- record: only when a committee report excerpt is provided. List EVERY witness and commenter in the report, one entry each,
+  copying names exactly. kind is "organization" for anyone speaking for a group, business or institution, "official" for
+  neighborhood commissioners and government officials outside the executive, and "resident" for anyone speaking for
+  themselves (often "public witness"). stance is what the report says they took on THIS bill: "mixed" for concerns or
+  support only with changes, "unclear" if the report doesn't say or they spoke about a different bill. Leave personal
+  details (health, family, finances) out of reasons. Give the executive's (Mayor's or agencies') position as the report
+  states it, or not_stated; don't list executive witnesses again as witnesses.`;
 
 const TOOL = {
   name: TOOL_NAME,
@@ -170,27 +178,34 @@ const TOOL = {
             },
             required: ['stance'],
           },
-          support: { type: 'array', maxItems: 6, items: { $ref: '#/$defs/position' } },
-          oppose: { type: 'array', maxItems: 6, items: { $ref: '#/$defs/position' } },
-          mixed: { type: 'array', maxItems: 4, items: { $ref: '#/$defs/position' } },
+          witnesses: { type: 'array', maxItems: 60, items: { $ref: '#/$defs/witness' } },
         },
-        required: ['executive', 'support', 'oppose', 'mixed'],
+        required: ['executive', 'witnesses'],
       },
       confidence: { type: 'string', enum: ['high', 'low'] },
     },
     required: ['one_liner', 'bullets', 'who_it_affects', 'yes_means', 'no_means', 'subjects', 'subtopics', 'impacts', 'routine', 'tradeoffs', 'confidence'],
     $defs: {
-      position: {
+      witness: {
         type: 'object',
         properties: {
-          who: { type: 'string', description: 'The person or organization, exactly as named in the report.' },
-          reason: { type: 'string', description: 'Their main reason, in one short sentence, from the report.' },
+          kind: { type: 'string', enum: ['organization', 'official', 'resident'] },
+          name: { type: 'string', description: "The person's name as written, without title." },
+          organization: { type: 'string', description: 'The organization or office, as written. Empty for residents.' },
+          stance: { type: 'string', enum: ['support', 'oppose', 'mixed', 'unclear'] },
+          reason: { type: 'string', description: 'Their main reason, at most 20 words, from the report.' },
         },
-        required: ['who', 'reason'],
+        required: ['kind', 'name', 'stance', 'reason'],
       },
     },
   },
 } as const;
+
+/** Same tool, but the hearing record can't be skipped when there is one. */
+const TOOL_WITH_RECORD = {
+  ...TOOL,
+  input_schema: { ...TOOL.input_schema, required: [...TOOL.input_schema.required, 'record'] },
+};
 
 /** Enough official text to summarize without guessing. */
 export function hasEnoughText(c: EnrichCandidate): boolean {
@@ -220,9 +235,9 @@ export function buildRequest(c: EnrichCandidate, model = AI_MODEL) {
     custom_id: c.id,
     params: {
       model,
-      max_tokens: 1800,
+      max_tokens: c.recordText ? 8000 : 1800,
       system: SYSTEM,
-      tools: [TOOL],
+      tools: [c.recordText ? TOOL_WITH_RECORD : TOOL],
       tool_choice: { type: 'tool', name: TOOL_NAME },
       messages: [{ role: 'user', content: inputFor(c) }],
     },
@@ -266,7 +281,7 @@ export function parseAiOutput(content: unknown[], recordText: string | null = nu
     subtopics,
     impacts,
     routine: typeof i.routine === 'boolean' ? i.routine : null,
-    tradeoffs: parseTradeoffs(i.tradeoffs),
+    tradeoffs: confident ? parseTradeoffs(i.tradeoffs) : null,
     record: recordText ? parseRecord(i.record, recordText) : null,
   };
 }
@@ -281,36 +296,48 @@ export function parseTradeoffs(v: unknown): AiTradeoffs | null {
   return n ? { does: does.slice(0, n), costs: costs.slice(0, n) } : null;
 }
 
-/** Keep only people and groups the report actually names; drop the rest. */
+/**
+ * Turn the witness list into the public record. Anyone the report doesn't name is dropped, counting is done here
+ * rather than by the model, organizations and officials are named, and residents are only counted.
+ */
 export function parseRecord(v: unknown, report: string): AiRecord | null {
   if (!v || typeof v !== 'object') return null;
   const r = v as Record<string, unknown>;
+  const sides = ['support', 'oppose', 'mixed'] as const;
+  type Side = (typeof sides)[number];
+  const record: AiRecord = {
+    executive: { stance: 'not_stated', summary: null },
+    support: [], oppose: [], mixed: [],
+    totals: { support: 0, oppose: 0, mixed: 0 },
+    residents: { support: 0, oppose: 0, mixed: 0 },
+  };
+
   const seen = new Set<string>();
-  const people = (x: unknown, max: number) =>
-    (Array.isArray(x) ? x : [])
-      .map((p) => {
-        const o = (p && typeof p === 'object' ? p : {}) as Record<string, unknown>;
-        const who = sentence(o.who, 120);
-        const reason = sentence(o.reason, 220);
-        return who && reason && namedIn(who, report) ? { who, reason } : null;
-      })
-      .filter((p): p is { who: string; reason: string } => {
-        if (!p || seen.has(p.who.toLowerCase())) return false;
-        seen.add(p.who.toLowerCase());
-        return true;
-      })
-      .slice(0, max);
+  for (const w of Array.isArray(r.witnesses) ? r.witnesses : []) {
+    const o = (w && typeof w === 'object' ? w : {}) as Record<string, unknown>;
+    const name = sentence(o.name, 120);
+    const org = sentence(o.organization, 120);
+    const reason = sentence(o.reason, 220);
+    const side = sides.find((s) => s === o.stance) as Side | undefined;
+    const id = name ?? org;
+    if (!side || !id || !reason || !namedIn(id, report) || seen.has(id.toLowerCase())) continue;
+    seen.add(id.toLowerCase());
+    record.totals[side]++;
+    // Named only when speaking for an organization or office that the report also names.
+    const label = o.kind !== 'resident' && org && namedIn(org, report) ? org : null;
+    if (!label) record.residents[side]++;
+    else if (record[side].length < 6 && !record[side].some((p) => p.who.toLowerCase() === label.toLowerCase())) {
+      record[side].push({ who: label, reason });
+    }
+  }
+
   const e = (r.executive && typeof r.executive === 'object' ? r.executive : {}) as Record<string, unknown>;
   const stances: Stance[] = ['support', 'oppose', 'mixed', 'neutral', 'not_stated'];
-  const stance = stances.includes(e.stance as Stance) ? (e.stance as Stance) : 'not_stated';
-  const record: AiRecord = {
-    executive: { stance, summary: stance === 'not_stated' ? null : sentence(e.summary, 260) },
-    support: people(r.support, 6),
-    oppose: people(r.oppose, 6),
-    mixed: people(r.mixed, 4),
-  };
-  const empty = !record.support.length && !record.oppose.length && !record.mixed.length && stance === 'not_stated';
-  return empty ? null : record;
+  const stance = stances.find((x) => x === e.stance) ?? 'not_stated';
+  record.executive = { stance, summary: stance === 'not_stated' ? null : sentence(e.summary, 260) };
+
+  const anyone = sides.some((x) => record.totals[x] > 0);
+  return anyone || stance !== 'not_stated' ? record : null;
 }
 
 export interface EnrichSummary {
