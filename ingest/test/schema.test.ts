@@ -284,4 +284,29 @@ describe('schema', () => {
     await expect(as(U1, `update profiles set id = '${U2}'`)).rejects.toThrow(/permission denied/);
     expect((await as(null, `select count(*)::int n from districts`)).rows[0]).toEqual({ n: 0 });
   });
+
+  it('registers devices: web needs a real push service and keys, and a device moves with whoever used it last', async () => {
+    const reg = `select register_push_device($1, $2, $3::jsonb)`;
+    const ep = 'https://web.push.apple.com/abc';
+    const keys = JSON.stringify({ p256dh: 'p', auth: 'a' });
+    await as(U1, reg, [ep, 'web', keys]);
+    await as(U2, reg, [ep, 'web', keys]);
+    expect((await as(U1, `select token from push_tokens`)).rows).toEqual([]);
+    expect((await as(U2, `select token from push_tokens`)).rows).toEqual([{ token: ep }]);
+    for (const bad of ['https://evil.example/x', 'https://web.push.apple.com.evil.example/x', 'https://evil.example/https://web.push.apple.com/', 'http://web.push.apple.com/x'])
+      await expect(as(U1, reg, [bad, 'web', keys])).rejects.toThrow(/push_tokens_web_shape/);
+    await expect(as(U1, reg, [ep, 'web', null])).rejects.toThrow(/push_tokens_web_shape/);
+    await expect(as(null, reg, [ep, 'web', keys])).rejects.toThrow(/permission denied/);
+    for (let i = 0; i < 12; i++) await as(U1, reg, [`https://fcm.googleapis.com/fcm/send/${i}`, 'web', keys]);
+    expect((await as(U1, `select count(*)::int n from push_tokens`)).rows).toEqual([{ n: 10 }]);
+    await as(U1, reg, ['ExponentPushToken[x]', 'ios', null]);
+  });
+
+  it('lets people read the app config but not change it, and set the new preferences', async () => {
+    await db.exec(`set role service_role; insert into app_config (key, value) values ('vapid_public_key', 'k'); reset role;`);
+    expect((await as(null, `select value from app_config`)).rows).toEqual([{ value: 'k' }]);
+    await expect(as(U1, `update app_config set value = 'x'`)).rejects.toThrow(/permission denied/);
+    await as(U1, `update profiles set notify_upcoming = false, notify_subjects = '{housing}'`);
+    expect((await as(U1, `select notify_upcoming, notify_subjects from profiles`)).rows).toEqual([{ notify_upcoming: false, notify_subjects: ['housing'] }]);
+  });
 });

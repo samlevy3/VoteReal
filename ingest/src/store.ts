@@ -1,3 +1,4 @@
+import type { WebKeys } from './webpush.ts';
 import type { ImpactBill, ImpactNoticeStore } from './impact-notices.ts';
 import type { ImpactId, SubtopicId } from './taxonomy.ts';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
@@ -67,8 +68,8 @@ export interface Store {
   markNotified(billIds: string[], kind: 'new' | 'decided'): Promise<void>;
   /** Push tokens of users following `jurisdiction` who want new-bill alerts. */
   tokensForNewBills(jurisdiction: string): Promise<{ token: string; userId: string }[]>;
-  /** Push tokens of users who voted on these bills before they were decided, with decided alerts on. */
-  tokensForDecided(billIds: string[]): Promise<{ token: string; userId: string; billId: string }[]>;
+  /** Push tokens of users who voted on these bills before they were decided and want this kind of alert. */
+  tokensForVoters(billIds: string[], kind: 'decided' | 'upcoming'): Promise<{ token: string; userId: string; billId: string }[]>;
   deleteTokens(tokens: string[]): Promise<void>;
   syncJurisdiction(meta: JurisdictionMeta): Promise<void>;
   syncDistricts(jurisdiction: string, rows: DistrictRow[]): Promise<void>;
@@ -417,17 +418,18 @@ export class SupabaseStore implements Store, EnrichStore, ImpactNoticeStore {
     return this.tokensFor(profiles.map((p) => p.id));
   }
 
-  async tokensForDecided(billIds: string[]) {
+  async tokensForVoters(billIds: string[], kind: 'decided' | 'upcoming') {
+    const pref = kind === 'decided' ? 'notify_decided' : 'notify_upcoming';
     const out: { token: string; userId: string; billId: string }[] = [];
     for (const part of chunks(billIds, 200)) {
       const votes = check(
         await this.db.from('user_votes').select('user_id, bill_id').in('bill_id', part).eq('before_decision', true),
-        'tokensForDecided votes',
+        'tokensForVoters votes',
       );
       const users = [...new Set(votes.map((v) => v.user_id))];
       const optedIn = new Set<string>();
       for (const u of chunks(users, 200)) {
-        const p = check(await this.db.from('profiles').select('id').in('id', u).eq('notify_decided', true), 'tokensForDecided profiles');
+        const p = check(await this.db.from('profiles').select('id').in('id', u).eq(pref, true), 'tokensForVoters profiles');
         p.forEach((x) => optedIn.add(x.id));
       }
       const tokens = await this.tokensFor([...optedIn]);
@@ -439,7 +441,27 @@ export class SupabaseStore implements Store, EnrichStore, ImpactNoticeStore {
   }
 
   async deleteTokens(tokens: string[]) {
-    if (tokens.length) check(await this.db.from('push_tokens').delete().in('token', tokens), 'deleteTokens');
+    for (const part of chunks(tokens, 20)) check(await this.db.from('push_tokens').delete().in('token', part), 'deleteTokens');
+  }
+
+  /** Encryption keys for browser subscriptions, by endpoint. */
+  async webPushKeys(endpoints: string[]) {
+    const out = new Map<string, WebKeys>();
+    // Endpoints are long, and these filters travel in the URL.
+    for (const part of chunks([...new Set(endpoints)], 20)) {
+      const rows = check(await this.db.from('push_tokens').select('token, keys').in('token', part).eq('platform', 'web'), 'webPushKeys');
+      rows.forEach((r) => r.keys && out.set(r.token, r.keys as WebKeys));
+    }
+    return out;
+  }
+
+  async newestDevice(): Promise<string | null> {
+    const rows = check(await this.db.from('push_tokens').select('token').order('updated_at', { ascending: false }).limit(1), 'newestDevice');
+    return rows[0]?.token ?? null;
+  }
+
+  async setConfig(key: string, value: string) {
+    check(await this.db.from('app_config').upsert({ key, value, updated_at: new Date().toISOString() }).select('key'), 'setConfig');
   }
 
   async weeklyActivity(weeks = 8) {
@@ -460,23 +482,24 @@ export class SupabaseStore implements Store, EnrichStore, ImpactNoticeStore {
     const rows = check(
       await this.db
         .from('bills')
-        .select('id, jurisdiction_id, title, impacts, outcome, introduced_on')
+        .select('id, jurisdiction_id, title, impacts, subjects, ai_generated_at, outcome, introduced_on')
         .is('notified_impact_at', null)
-        .neq('impacts', '{}')
         .limit(5000),
       'pendingImpactNotices',
     );
     return rows.map((b) => ({
-      billId: b.id, jurisdiction: b.jurisdiction_id, title: b.title, impacts: b.impacts ?? [], outcome: b.outcome, introducedOn: b.introduced_on,
+      billId: b.id, jurisdiction: b.jurisdiction_id, title: b.title, impacts: b.impacts ?? [], subjects: b.subjects ?? [],
+      tagged: b.ai_generated_at !== null, outcome: b.outcome, introducedOn: b.introduced_on,
     }));
   }
 
   async impactFollowers(j: string) {
     const rows = check(
-      await this.db.from('profiles').select('id, notify_impacts').eq('jurisdiction_id', j).eq('notify_new', false).neq('notify_impacts', '{}').limit(100000),
+      await this.db.from('profiles').select('id, notify_impacts, notify_subjects').eq('jurisdiction_id', j).eq('notify_new', false)
+        .or('notify_impacts.neq.{},notify_subjects.neq.{}').limit(100000),
       'impactFollowers',
     );
-    return rows.map((p) => ({ userId: p.id, impacts: p.notify_impacts ?? [] }));
+    return rows.map((p) => ({ userId: p.id, impacts: p.notify_impacts ?? [], subjects: p.notify_subjects ?? [] }));
   }
 
   tokensForUsers(userIds: string[]) {

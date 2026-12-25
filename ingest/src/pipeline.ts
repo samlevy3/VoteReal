@@ -7,6 +7,7 @@ import { recordExcerpt } from './record.ts';
 import { isRoutine } from './routine.ts';
 import type { BillExtras, JurisdictionMeta, Store } from './store.ts';
 import { tagByRules } from './subjects.ts';
+import { isQuiet } from './quiet.ts';
 import type { NormalizedBill, SourceAdapter } from './types.ts';
 
 /** Bump to force every bill to be re-fetched and re-processed on the next run. */
@@ -22,6 +23,8 @@ export interface RunOptions {
   backfillDays?: number;
   /** Send push notifications (otherwise pending notices are only marked as handled). */
   notify?: boolean;
+  /** The city's time zone: alerts due at night there wait for the next run. */
+  timeZone?: string;
   /** Only alert about new bills introduced within this many days (avoids backfill spam). */
   freshDays?: number;
   push?: (messages: PushMessage[]) => Promise<PushResult>;
@@ -231,6 +234,10 @@ async function syncSeats(o: RunOptions, log: (m: string) => void) {
 }
 
 async function handleNotices(o: RunOptions, now: Date, log: (m: string) => void): Promise<number> {
+  if (o.notify && o.timeZone && isQuiet(o.timeZone, now)) {
+    log('alerts held until daytime');
+    return 0; // nothing is marked, so the next run picks these up
+  }
   const push = o.push ?? ((m) => sendPush(m));
   const freshCutoff = new Date(now.getTime() - (o.freshDays ?? 3) * DAY).toISOString().slice(0, 10);
   let pushes = 0;
@@ -253,7 +260,7 @@ async function handleNotices(o: RunOptions, now: Date, log: (m: string) => void)
   const pendingDecided = await o.store.pendingNotices(o.jurisdiction, 'decided');
   if (o.notify && pendingDecided.length) {
     const byId = new Map(pendingDecided.map((b) => [b.billId, b]));
-    const recipients = await o.store.tokensForDecided(pendingDecided.map((b) => b.billId));
+    const recipients = await o.store.tokensForVoters(pendingDecided.map((b) => b.billId), 'decided');
     const perToken = new Map<string, string[]>();
     for (const r of recipients) perToken.set(r.token, [...(perToken.get(r.token) ?? []), r.billId]);
     const messages: PushMessage[] = [...perToken].map(([token, ids]) => {
@@ -271,7 +278,7 @@ async function handleNotices(o: RunOptions, now: Date, log: (m: string) => void)
   const scheduled = await o.store.pendingScheduled(o.jurisdiction);
   if (o.notify && scheduled.length) {
     const byId = new Map(scheduled.map((b) => [b.billId, b]));
-    const recipients = await o.store.tokensForDecided(scheduled.map((b) => b.billId));
+    const recipients = await o.store.tokensForVoters(scheduled.map((b) => b.billId), 'upcoming');
     const perToken = new Map<string, string[]>();
     for (const r of recipients) perToken.set(r.token, [...(perToken.get(r.token) ?? []), r.billId]);
     const messages: PushMessage[] = [...perToken].map(([token, ids]) => {

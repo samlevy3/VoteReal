@@ -125,9 +125,11 @@ export interface Profile {
   jurisdiction_id: string;
   notify_new: boolean;
   notify_decided: boolean;
+  notify_upcoming: boolean;
   district_id: string | null;
-  /** With notify_new off: alert only for new bills affecting these groups. */
+  /** With notify_new off: alert only for new bills affecting these groups or on these topics. */
   notify_impacts: string[];
+  notify_subjects: string[];
   /** Saved filters per screen ({ vote, history }); see useSavedFilters. */
   filters: Record<string, unknown>;
 }

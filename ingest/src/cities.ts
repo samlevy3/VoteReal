@@ -21,6 +21,8 @@ export interface City {
   /** General contact page for the body (used when a member has no email or site). */
   contactUrl?: string;
   sortOrder: number;
+  /** IANA time zone; alerts wait for daytime there (see quiet.ts). */
+  timeZone: string;
   /** 'legistar' | 'dc_lims' | ... informational. */
   source: string;
   adapter: () => SourceAdapter;
@@ -41,6 +43,7 @@ export const CITIES: City[] = [
   {
     id: 'seattle',
     name: 'Seattle',
+    timeZone: 'America/Los_Angeles',
     bodyName: 'City Council',
     memberNoun: 'Councilmember',
     source: 'legistar',
@@ -76,6 +79,7 @@ export const CITIES: City[] = [
   {
     id: 'dc',
     name: 'Washington, DC',
+    timeZone: 'America/New_York',
     bodyName: 'Council of the District of Columbia',
     memberNoun: 'Councilmember',
     source: 'dc_lims',
@@ -102,6 +106,7 @@ export const CITIES: City[] = [
   {
     id: 'sf',
     name: 'San Francisco',
+    timeZone: 'America/Los_Angeles',
     bodyName: 'Board of Supervisors',
     memberNoun: 'Supervisor',
     source: 'legistar',

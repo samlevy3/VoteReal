@@ -1,13 +1,15 @@
 // Usage: npm run ingest -- [city ...] [--no-notify] [--no-ai] [--backfill-days=120] [--ai-wait-minutes=10]
 // Env: SUPABASE_URL, SUPABASE_SECRET_KEY (or SUPABASE_SERVICE_ROLE_KEY), DC_LIMS_API_KEY,
-//      ANTHROPIC_API_KEY (optional: AI summaries), EXPO_ACCESS_TOKEN (optional)
+//      ANTHROPIC_API_KEY (optional: AI summaries), EXPO_ACCESS_TOKEN (optional),
+//      VAPID_PRIVATE_KEY (optional: notifications to browsers and Home Screen apps)
 import { CITIES } from './cities.ts';
 import { SourceBlockedError } from './http.ts';
 import { anthropicBatchClient, runEnrichment } from './enrich.ts';
 import { notifyByImpact } from './impact-notices.ts';
 import { runJurisdiction } from './pipeline.ts';
 import { reportStats } from './stats.ts';
-import { sendPush } from './push.ts';
+import { isQuiet } from './quiet.ts';
+import { pushSender, vapidFromPrivate, type Vapid } from './webpush.ts';
 import { SupabaseStore } from './store.ts';
 
 const args = process.argv.slice(2);
@@ -29,6 +31,18 @@ if (unknown.length) {
   console.error(`Unknown city: ${unknown.join(', ')}. Options: ${CITIES.map((c) => c.id).join(', ')}`);
   process.exit(2);
 }
+
+// Notifications are best-effort: a bad key must not stop the bills from loading.
+let vapid: Vapid | null = null;
+if (process.env.VAPID_PRIVATE_KEY) {
+  try {
+    vapid = vapidFromPrivate(process.env.VAPID_PRIVATE_KEY);
+    await store.setConfig('vapid_public_key', vapid.publicKey); // the app reads this to subscribe
+  } catch (err) {
+    console.log(`::warning title=Web notifications are off::${(err as Error).message}`);
+  }
+}
+const push = pushSender({ webKeys: (e) => store.webPushKeys(e), vapid, expoToken: process.env.EXPO_ACCESS_TOKEN });
 
 let failures = 0;
 let succeeded = 0;
@@ -55,7 +69,8 @@ for (const city of CITIES.filter((c) => wanted.length === 0 || wanted.includes(c
       store,
       backfillDays: backfill,
       notify: !flags.has('--no-notify'),
-      push: (m) => sendPush(m, { accessToken: process.env.EXPO_ACCESS_TOKEN }),
+      timeZone: city.timeZone,
+      push,
     });
     succeeded++;
   } catch (err) {
@@ -82,10 +97,11 @@ if (flags.has('--no-ai')) {
   }
 }
 
-// After AI tagging: alerts for people who follow particular groups. Never fails the run.
+// After AI tagging: alerts for people who follow particular topics or groups. Never fails the run.
 await notifyByImpact({
   store,
-  push: (m) => sendPush(m, { accessToken: process.env.EXPO_ACCESS_TOKEN }),
+  push,
+  quiet: (j) => isQuiet(CITIES.find((c) => c.id === j)?.timeZone ?? 'America/New_York'),
   notify: !flags.has('--no-notify'),
 }).catch((err) => console.log(`[impacts] skipped: ${(err as Error).message}`));
 

@@ -14,7 +14,7 @@ Over time, the **Council** tab shows how often each member votes the way you wou
 ```
  Seattle Legistar ─┐
  SF Legistar ──────┼─► ingest/ (GitHub Action, twice daily) ─► Supabase Postgres ◄─► app/ (Expo: iOS, Android, web)
- DC Council LIMS ──┘          └─► Expo push notifications
+ DC Council LIMS ──┘          └─► Notifications (web push, Expo push)
 ```
 
 | Folder | What it is |
@@ -104,6 +104,19 @@ Push notifications need a development build, not Expo Go, plus an EAS project ID
 npx eas-cli@latest init                       # writes extra.eas.projectId into app.json
 npx eas-cli@latest build --profile development
 ```
+
+## Notifications
+
+Work in desktop and Android browsers, on iPhone once the site is added to the Home Screen (iOS 16.4+), and in native builds.
+People choose what they get in Settings. Alerts go out with the twice-daily ingest and wait for daytime in each city (`timeZone` in `cities.ts`).
+
+One-time setup for the web:
+
+1. Make a key and copy it: `openssl rand -base64 32 | pbcopy`
+2. Save it as the repo secret `VAPID_PRIVATE_KEY`. Never commit it. The public half is derived and published for you.
+3. Run the "Send a test notification" workflow once. Turn notifications on in Settings, then run it again to get a test on that device.
+
+Changing the key later signs every browser out of notifications until its owner next opens VoteReal.
 
 ## Tests
 

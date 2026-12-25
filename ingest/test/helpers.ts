@@ -91,7 +91,7 @@ export class MemoryStore implements Store {
     for (const b of this.bills.values()) if (ids.includes(b.id)) kind === 'new' ? (b.notifiedNew = true) : (b.notifiedDecided = true);
   }
   async tokensForNewBills(j: string) { return this.tokens.filter((t) => t.jurisdiction === j); }
-  async tokensForDecided(ids: string[]) {
+  async tokensForVoters(ids: string[], _kind: 'decided' | 'upcoming') {
     return this.userVotes
       .filter((v) => ids.includes(v.billId) && v.beforeDecision)
       .flatMap((v) => this.tokens.filter((t) => t.userId === v.userId).map((t) => ({ token: t.token, userId: t.userId, billId: v.billId })));

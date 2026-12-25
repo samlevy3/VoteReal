@@ -7,6 +7,7 @@ import { CityPicker } from '@/components/city-picker';
 import { FilterBar, filterCount, NO_FILTERS, topicQuery, useSavedFilters, type Filters } from '@/components/filters';
 import { useSubtopics } from '@/components/subject-filter';
 import { CommunityResult, VoteCount } from '@/components/community';
+import { NotifyNudge } from '@/components/notification-settings';
 import { ShareButton } from '@/components/share-button';
 import { billUrl } from '@/lib/share';
 import { ContactReps } from '@/components/contact-reps';
@@ -79,7 +80,8 @@ export default function VoteScreen() {
       advance();
       feed.setData((d) => d?.filter((b) => b.id !== current.id));
       // First vote on an upcoming bill is the natural moment to offer notifications.
-      if (!current.outcome && !askedPush.current && session) {
+      // (On the web, asking unprompted is unwelcome: it's offered at the end of a round instead.)
+      if (Platform.OS !== 'web' && !current.outcome && !askedPush.current && session) {
         askedPush.current = true;
         registerForPush(session.user.id).catch(() => {});
       }
@@ -140,6 +142,7 @@ export default function VoteScreen() {
             variant="secondary"
             onPress={() => setRound({ ...r, end: r.handled + ROUND })}
           />
+          <NotifyNudge />
         </Empty>
       ) : !current ? (
         <Empty

@@ -10,6 +10,7 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "dry-run": "tsx src/dry-run.ts",
+    "test-push": "tsx src/test-push.ts",
     "inspect-dc": "tsx src/inspect-dc.ts",
     "inspect-dc-actions": "tsx src/inspect-dc-actions.ts",
     "probe": "tsx src/probe.ts"
@@ -18,11 +19,13 @@
     "@anthropic-ai/sdk": "^1.23.0",
     "@supabase/supabase-js": "^2.121.0",
     "mammoth": "^1.13.1",
-    "unpdf": "^3.1.0"
+    "unpdf": "^3.1.0",
+    "web-push": "^4.0.0"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.4",
     "@types/node": "^26.6.12",
+    "@types/web-push": "^3.6.4",
     "tsx": "^4.23.16",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"

@@ -1,6 +1,7 @@
 import type { Session } from '@supabase/supabase-js';
 import { createContext, use, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 
+import { unregisterPush } from './notifications';
 import { supabase } from './supabase';
 import type { Jurisdiction, Profile } from './types';
 
@@ -17,7 +18,7 @@ interface SessionState {
   /** Attach an email to an anonymous account so votes survive reinstalling. */
   linkEmail(email: string): Promise<void>;
   verifyLinkedEmail(email: string, code: string): Promise<void>;
-  updateProfile(patch: Partial<Pick<Profile, 'jurisdiction_id' | 'notify_new' | 'notify_decided' | 'district_id' | 'notify_impacts' | 'filters'>>): Promise<void>;
+  updateProfile(patch: Partial<Pick<Profile, 'jurisdiction_id' | 'notify_new' | 'notify_decided' | 'notify_upcoming' | 'district_id' | 'notify_impacts' | 'notify_subjects' | 'filters'>>): Promise<void>;
   signOut(): Promise<void>;
 }
 
@@ -112,6 +113,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       },
       updateProfile,
       async signOut() {
+        // Otherwise the next person on this device gets this account's alerts.
+        await unregisterPush().catch(() => {});
         fail((await supabase.auth.signOut()).error);
       },
     }),
