@@ -4,7 +4,7 @@ import { Alert, RefreshControl, StyleSheet, View } from 'react-native';
 
 import { BillCard } from '@/components/bill-card';
 import { CityPicker } from '@/components/city-picker';
-import { FilterBar, filterCount, NO_FILTERS, topicQuery, type Filters } from '@/components/filters';
+import { FilterBar, filterCount, NO_FILTERS, topicQuery, useSavedFilters, type Filters } from '@/components/filters';
 import { useSubtopics } from '@/components/subject-filter';
 import { CommunityResult, VoteCount } from '@/components/community';
 import { ShareButton } from '@/components/share-button';
@@ -27,7 +27,7 @@ const ROUND = 10;
 export default function VoteScreen() {
   const { city, session } = useSession();
   const cityId = city?.id;
-  const [filters, setFiltersState] = useState<Filters>(NO_FILTERS);
+  const [filters, setFiltersState] = useSavedFilters('vote');
   const subtopicRows = useSubtopics();
   const topics = topicQuery(filters, subtopicRows);
   const feedKey = `${cityId ?? ''}|${JSON.stringify(topics)}|${filters.impacts.join()}|${filters.split}|${filters.routine}`;

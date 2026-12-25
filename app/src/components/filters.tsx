@@ -1,9 +1,10 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { useSession } from '@/lib/session';
 import type { Bill, Subtopic } from '@/lib/types';
 
 import { useImpacts, useSubjects, useSubtopics } from './subject-filter';
@@ -42,6 +43,59 @@ export function matchesFilters(b: Pick<Bill, 'subjects' | 'subtopics' | 'impacts
   const topicOk = !anyTopic || q.subjects.some((s) => b.subjects?.includes(s)) || q.subtopics.some((s) => b.subtopics?.includes(s));
   const groupOk = !f.impacts.length || f.impacts.some((i) => b.impacts?.includes(i));
   return topicOk && groupOk;
+}
+
+/** Turn whatever was saved into valid Filters, dropping ids that no longer exist. */
+export function cleanFilters(raw: unknown, known?: { subjects: Set<string>; subtopics: Set<string>; impacts: Set<string> }): Filters {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const ids = (v: unknown, ok?: Set<string>) =>
+    Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string' && (!ok || ok.has(x))))] : [];
+  return {
+    subjects: ids(r.subjects, known?.subjects),
+    subtopics: ids(r.subtopics, known?.subtopics),
+    impacts: ids(r.impacts, known?.impacts),
+    split: r.split === true,
+    routine: r.routine === true,
+  };
+}
+
+/**
+ * Filters for one screen, saved on the user's profile: they survive reloads, and follow a signed-in user
+ * to other devices. Changes apply immediately and are saved shortly after (one write per burst of taps).
+ */
+export function useSavedFilters(screen: 'vote' | 'history'): [Filters, (f: Filters) => void] {
+  const { profile, updateProfile } = useSession();
+  const subjects = useSubjects();
+  const subtopics = useSubtopics();
+  const impacts = useImpacts();
+  const [local, setLocal] = useState<Filters | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const latest = useRef({ profile, updateProfile });
+  useEffect(() => {
+    latest.current = { profile, updateProfile };
+  }, [profile, updateProfile]);
+
+  const known =
+    subjects.length && impacts.length
+      ? { subjects: new Set(subjects.map((s) => s.id)), subtopics: new Set(subtopics.map((s) => s.id)), impacts: new Set(impacts.map((s) => s.id)) }
+      : undefined;
+  const saved = cleanFilters(profile?.filters?.[screen], known);
+  const value = local ? cleanFilters(local, known) : saved;
+
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current);
+  }, []);
+
+  const set = (f: Filters) => {
+    setLocal(f);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      const { profile: p, updateProfile: save } = latest.current;
+      if (!p) return;
+      save({ filters: { ...(p.filters ?? {}), [screen]: f } }).catch(() => {}); // best-effort; filters still apply
+    }, 600);
+  };
+  return [value, set];
 }
 
 const toggle = (list: string[], id: string) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);

@@ -105,6 +105,8 @@ export interface Profile {
   district_id: string | null;
   /** With notify_new off: alert only for new bills affecting these groups. */
   notify_impacts: string[];
+  /** Saved filters per screen ({ vote, history }); see useSavedFilters. */
+  filters: Record<string, unknown>;
 }
 
 export interface Alignment {

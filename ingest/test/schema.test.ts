@@ -271,6 +271,13 @@ describe('schema', () => {
     await expect(as(U1, `select * from weekly_activity()`)).rejects.toThrow(/permission denied/);
   });
 
+  it('saves each user’s filters on their own profile, with a size cap', async () => {
+    await as(U1, `update profiles set filters = '{"vote": {"subjects": ["housing"], "impacts": ["renters"], "subtopics": [], "split": true, "routine": false}}'`);
+    expect((await as(U1, `select filters->'vote'->'subjects' s from profiles`)).rows).toEqual([{ s: ['housing'] }]);
+    expect((await as(U2, `select filters from profiles`)).rows).toEqual([{ filters: {} }]);
+    await expect(as(U1, `update profiles set filters = jsonb_build_object('x', repeat('a', 20000))`)).rejects.toThrow(/profiles_filters_size/);
+  });
+
   it('lets users set their own district but not other profile fields', async () => {
     await as(U1, `update profiles set district_id = 'ward-1'`);
     expect((await as(U1, `select district_id from profiles`)).rows).toEqual([{ district_id: 'ward-1' }]);

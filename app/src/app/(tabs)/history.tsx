@@ -1,10 +1,9 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
 import { Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 
 import { OutcomePill } from '@/components/bill-card';
 import { CityPicker } from '@/components/city-picker';
-import { FilterBar, matchesFilters, NO_FILTERS, type Filters } from '@/components/filters';
+import { FilterBar, matchesFilters, NO_FILTERS, useSavedFilters } from '@/components/filters';
 import { BillTags, useSubtopics } from '@/components/subject-filter';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Empty, ErrorNote, formatDate, Loading, Pill, Screen, SectionLabel } from '@/components/ui';
@@ -16,7 +15,7 @@ export default function HistoryScreen() {
   const { city } = useSession();
   const cityId = city?.id;
   const history = useLoad(() => (cityId ? fetchHistory(cityId) : Promise.resolve([])), cityId ?? '');
-  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  const [filters, setFilters] = useSavedFilters('history');
   const subtopicRows = useSubtopics();
   const all = history.data ?? [];
   const items = all.filter((i) => matchesFilters(i.bills, filters, subtopicRows));
