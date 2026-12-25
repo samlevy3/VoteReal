@@ -309,4 +309,10 @@ describe('schema', () => {
     await as(U1, `update profiles set notify_upcoming = false, notify_subjects = '{housing}'`);
     expect((await as(U1, `select notify_upcoming, notify_subjects from profiles`)).rows).toEqual([{ notify_upcoming: false, notify_subjects: ['housing'] }]);
   });
+
+  it('records setup and follow alerts on your own profile only', async () => {
+    await as(U1, `update profiles set onboarded_at = now(), notify_follows = false`);
+    expect((await as(U1, `select onboarded_at is not null done, notify_follows from profiles`)).rows).toEqual([{ done: true, notify_follows: false }]);
+    expect((await as(U2, `select onboarded_at is not null done, notify_follows from profiles`)).rows).toEqual([{ done: false, notify_follows: true }]);
+  });
 });

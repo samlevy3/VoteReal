@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
+import { Alert, Platform, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BillCard } from '@/components/bill-card';
@@ -9,16 +9,17 @@ import { ShareButton } from '@/components/share-button';
 import { billUrl } from '@/lib/share';
 import { ContactReps } from '@/components/contact-reps';
 import { ExternalLink } from '@/components/external-link';
-import { agreement, RollCall } from '@/components/roll-call';
+import { agreement, RollCall, TallyBar } from '@/components/roll-call';
 import { ThemedText } from '@/components/themed-text';
-import { Button, Card, ErrorNote, formatDate, Loading, Screen, SectionLabel } from '@/components/ui';
+import { Button, Card, Empty, formatDate, Loading, Screen, SectionLabel } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { castVote, fetchBill, fetchCommunity, fetchVersions, useLoad, withdrawVote } from '@/lib/data';
+import { continueWithGoogle, googleAuthEnabled } from '@/lib/google';
 import { useSession } from '@/lib/session';
 
 export default function BillScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { jurisdictions } = useSession();
+  const { jurisdictions, profile, isAnonymous, updateProfile } = useSession();
   const detail = useLoad(async () => {
     const [d, community] = await Promise.all([fetchBill(id), fetchCommunity([id]).catch(() => new Map())]);
     const versions = await fetchVersions(d.bill).catch(() => []);
@@ -29,7 +30,10 @@ export default function BillScreen() {
   if (detail.error && !detail.data) {
     return (
       <SafeAreaView style={{ flex: 1, padding: Spacing.three }}>
-        <ErrorNote message={detail.error} onRetry={detail.reload} />
+        <Empty title="We couldn't open this bill" body="The link may be incomplete, the bill may have been withdrawn, or your connection dropped.">
+          <Button label="Try again" onPress={detail.reload} />
+          <Button label="Vote on other bills" variant="secondary" onPress={() => router.replace('/')} />
+        </Empty>
       </SafeAreaView>
     );
   }
@@ -50,7 +54,8 @@ export default function BillScreen() {
       await fn();
       await detail.reload();
     } catch (e) {
-      Alert.alert('Not saved', (e as Error).message);
+      if (Platform.OS === 'web') window.alert(`That didn't save. ${(e as Error).message}`);
+      else Alert.alert('Not saved', (e as Error).message);
     } finally {
       setBusy(false);
     }
@@ -63,12 +68,55 @@ export default function BillScreen() {
     </View>
   );
 
+  // Someone new, usually from a shared link: say what this is, keep the vote in reach, then lead into setup.
+  const isNew = !!profile && !profile.onboarded_at;
+  const goOn = () => {
+    if (profile?.jurisdiction_id !== bill.jurisdiction_id) updateProfile({ jurisdiction_id: bill.jurisdiction_id, district_id: null }).catch(() => {});
+    router.push('/setup');
+  };
+  const newVoteButtons = (
+    <View style={styles.actions}>
+      <Button label="No" variant="no" style={{ flex: 1 }} disabled={busy} onPress={() => act(() => castVote(bill.id, false))} accessibilityLabel="Vote no" />
+      <Button label="Yes" variant="yes" style={{ flex: 1 }} disabled={busy} onPress={() => act(() => castVote(bill.id, true))} accessibilityLabel="Vote yes" />
+    </View>
+  );
+  const alike = myVote && councilVotes.length ? agreement(councilVotes, myVote.vote) : null;
+  const footer = !isNew ? undefined : myVote === null ? newVoteButtons : <Button label="See who votes like you" onPress={goOn} />;
+
   return (
-    <Screen edges={['left', 'right']} refreshControl={<RefreshControl refreshing={detail.refreshing} onRefresh={detail.reload} />}>
+    <Screen edges={['left', 'right']} footer={footer} footerAboveTabs={false} topKey={isNew && myVote ? 'voted' : 'reading'} refreshControl={<RefreshControl refreshing={detail.refreshing} onRefresh={detail.reload} />}>
+      {isNew && myVote === null ? (
+        <View style={{ gap: Spacing.one }}>
+          <ThemedText type="smallBold" style={{ fontSize: 18 }}>
+            How would you vote?
+          </ThemedText>
+          <ThemedText themeColor="textSecondary">
+            This is a real {body} bill. Vote on it, then see which {city?.member_noun.toLowerCase() ?? 'member'}s vote like you. No sign-up needed.
+          </ThemedText>
+          {isAnonymous && googleAuthEnabled ? (
+            <Pressable accessibilityRole="button" onPress={() => continueWithGoogle('signIn', `/bill/${bill.id}`).catch(() => {})} style={{ minHeight: 44, justifyContent: 'center' }}>
+              <ThemedText type="linkPrimary">Already use VoteReal? Sign in</ThemedText>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
+      {isNew && myVote ? (
+        <Card style={{ gap: Spacing.three }}>
+          <ThemedText type="smallBold" style={{ fontSize: 20, lineHeight: 27 }}>
+            You voted {myVote.vote ? 'Yes' : 'No'}.{' '}
+            {canSeeResult ? `The ${body} ${bill.outcome === 'passed' ? 'passed' : 'rejected'} it ${bill.yes_count}–${bill.no_count}.` : `The ${body} hasn't decided yet.`}
+          </ThemedText>
+          <ThemedText themeColor="textSecondary">
+            {canSeeResult && alike ? `${alike.agreed} of ${alike.total} members voted like you. ` : ''}
+            Vote on a few more and you&apos;ll see who votes like you most often.
+          </ThemedText>
+          {canSeeResult && councilVotes.length ? <TallyBar rows={councilVotes} /> : null}
+        </Card>
+      ) : null}
       <BillCard bill={bill} revealOutcome={canSeeResult} detailed />
 
-      <SectionLabel>Your vote</SectionLabel>
-      {myVote === null ? (
+      {isNew ? null : <SectionLabel>Your vote</SectionLabel>}
+      {isNew ? null : myVote === null ? (
         <Card style={{ gap: Spacing.three }}>
           <ThemedText themeColor="textSecondary">
             {decided ? `Vote to see how the ${body} voted.` : `How would you vote? The ${body} hasn't decided yet.`}

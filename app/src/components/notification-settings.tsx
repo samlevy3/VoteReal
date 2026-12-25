@@ -2,7 +2,8 @@ import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, AppState, Linking, Platform, StyleSheet, Switch, View } from 'react-native';
 
-import { Chip, useImpacts, useSubjects } from '@/components/subject-filter';
+import { followCount } from '@/components/follow-picker';
+import { Chip } from '@/components/subject-filter';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, SectionLabel } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
@@ -116,29 +117,15 @@ function InstallSteps() {
 }
 
 type Mode = 'all' | 'follow' | 'none';
-type Patch = Partial<Pick<Profile, 'notify_new' | 'notify_decided' | 'notify_upcoming' | 'notify_impacts' | 'notify_subjects'>>;
+type Patch = Partial<Pick<Profile, 'notify_new' | 'notify_decided' | 'notify_upcoming' | 'notify_follows'>>;
 
 function Preferences({ profile, dim }: { profile: Profile; dim: boolean }) {
   const { updateProfile, city } = useSession();
-  const subjects = useSubjects();
-  const impacts = useImpacts();
-  const following = profile.notify_subjects.length + profile.notify_impacts.length;
-  // "Follow" with nothing picked yet looks the same as "none" once saved, so remember the choice while here.
-  const [picking, setPicking] = useState(false);
-  const mode: Mode = profile.notify_new ? 'all' : following || picking ? 'follow' : 'none';
+  const following = followCount(profile) > 0;
+  const mode: Mode = profile.notify_new ? 'all' : profile.notify_follows ? 'follow' : 'none';
 
   const save = (patch: Patch) => updateProfile(patch).catch(fail);
-  const choose = (m: Mode) => {
-    setPicking(m === 'follow');
-    if (m === 'all') save({ notify_new: true });
-    else if (m === 'follow') save({ notify_new: false });
-    else save({ notify_new: false, notify_subjects: [], notify_impacts: [] });
-  };
-  const flip = (list: string[], id: string) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
-  const pick = (patch: Patch) => {
-    setPicking(true);
-    save(patch);
-  };
+  const choose = (m: Mode) => save({ notify_new: m === 'all', notify_follows: m !== 'none' });
 
   const modes: [Mode, string][] = [
     ['all', 'Every new bill'],
@@ -161,16 +148,10 @@ function Preferences({ profile, dim }: { profile: Profile; dim: boolean }) {
           ))}
         </View>
       </View>
-      {mode === 'follow' ? (
-        <>
-          <Picker title="Topics" options={subjects} selected={profile.notify_subjects} onToggle={(id) => pick({ notify_subjects: flip(profile.notify_subjects, id) })} />
-          <Picker title="Who it affects" options={impacts} selected={profile.notify_impacts} onToggle={(id) => pick({ notify_impacts: flip(profile.notify_impacts, id) })} />
-          {!following ? (
-            <ThemedText type="small" themeColor="textSecondary">
-              Pick at least one to get alerts about new bills.
-            </ThemedText>
-          ) : null}
-        </>
+      {mode === 'follow' && !following ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          Pick at least one thing under “What I follow” to get these.
+        </ThemedText>
       ) : null}
       <View>
         <ThemedText type="smallBold">Bills I voted on</ThemedText>
@@ -181,23 +162,6 @@ function Preferences({ profile, dim }: { profile: Profile; dim: boolean }) {
         We check twice a day and don&apos;t send at night. Several new bills arrive as one alert.
       </ThemedText>
     </Card>
-  );
-}
-
-function Picker({ title, options, selected, onToggle }: { title: string; options: { id: string; label: string }[]; selected: string[]; onToggle: (id: string) => void }) {
-  if (!options.length) return null;
-  return (
-    <View style={{ gap: Spacing.two }}>
-      <ThemedText type="small" themeColor="textSecondary">
-        {title}
-      </ThemedText>
-      <View style={styles.wrap}>
-        {options.map((o) => {
-          const on = selected.includes(o.id);
-          return <Chip key={o.id} label={o.label} selected={on} a11y={`${on ? 'Stop following' : 'Follow'} ${o.label}`} onPress={() => onToggle(o.id)} />;
-        })}
-      </View>
-    </View>
   );
 }
 

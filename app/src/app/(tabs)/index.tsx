@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { Redirect, router } from 'expo-router';
 import { useMemo, useRef, useState } from 'react';
 import { Alert, Platform, RefreshControl, StyleSheet, View } from 'react-native';
 
@@ -7,6 +7,7 @@ import { CityPicker } from '@/components/city-picker';
 import { FilterBar, filterCount, NO_FILTERS, topicQuery, useSavedFilters, type Filters } from '@/components/filters';
 import { useSubtopics } from '@/components/subject-filter';
 import { CommunityResult, VoteCount } from '@/components/community';
+import { isFollowed } from '@/components/follow-picker';
 import { NotifyNudge } from '@/components/notification-settings';
 import { ShareButton } from '@/components/share-button';
 import { billUrl } from '@/lib/share';
@@ -17,6 +18,8 @@ import { Button, Card, Empty, ErrorNote, formatDate, Loading, Screen } from '@/c
 import { Spacing } from '@/constants/theme';
 import { castVote, fetchBill, fetchCommunity, fetchFeed, useLoad, type BillDetail } from '@/lib/data';
 import { registerForPush } from '@/lib/notifications';
+import { continueWithGoogle, googleAuthEnabled } from '@/lib/google';
+import { pendingLink } from '@/lib/pending-link';
 import { useSession } from '@/lib/session';
 import type { Bill, Community } from '@/lib/types';
 
@@ -26,7 +29,7 @@ type Reveal = { bill: Bill; vote: boolean; detail: BillDetail | null; community?
 const ROUND = 10;
 
 export default function VoteScreen() {
-  const { city, session } = useSession();
+  const { city, session, profile, profileLoaded, isAnonymous } = useSession();
   const cityId = city?.id;
   const [filters, setFiltersState] = useSavedFilters('vote');
   const subtopicRows = useSubtopics();
@@ -55,9 +58,12 @@ export default function VoteScreen() {
 
   // Skipped bills go to the back of the deck.
   const deck = useMemo(() => {
-    const list = feed.data ?? [];
+    const all = feed.data ?? [];
+    // What they follow comes first; the order within each part stays the same.
+    const mine = profile ? all.filter((b) => isFollowed(b, profile)) : [];
+    const list = mine.length ? [...mine, ...all.filter((b) => !mine.includes(b))] : all;
     return [...list.filter((b) => !skipped.includes(b.id)), ...list.filter((b) => skipped.includes(b.id))];
-  }, [feed.data, skipped]);
+  }, [feed.data, skipped, profile]);
   const current = deck[0];
   const tally = useLoad(
     () => (current ? fetchCommunity([current.id]).then((m) => m.get(current.id)) : Promise.resolve(undefined)),
@@ -123,6 +129,9 @@ export default function VoteScreen() {
     </View>
   ) : undefined;
 
+  if (!profileLoaded || (profile && !profile.onboarded_at && pendingLink())) return <Loading />;
+  if (profile && !profile.onboarded_at) return <Redirect href="/setup" />;
+
   return (
     // topKey, not key: remounting would close the filter menu while someone is using it.
     <Screen topKey={voting ? current.id : 'idle'} footer={voteBar} refreshControl={<RefreshControl refreshing={feed.refreshing} onRefresh={feed.reload} />}>
@@ -143,6 +152,9 @@ export default function VoteScreen() {
             variant="secondary"
             onPress={() => setRound({ ...r, end: r.handled + ROUND })}
           />
+          {isAnonymous && googleAuthEnabled ? (
+            <Button label="Save my votes with Google" variant="ghost" onPress={() => continueWithGoogle('link').catch(() => router.navigate('/settings'))} />
+          ) : null}
           <NotifyNudge />
         </Empty>
       ) : !current ? (
@@ -161,6 +173,7 @@ export default function VoteScreen() {
         <>
           <ThemedText type="small" themeColor="textSecondary">
             Bill {inRound + 1} of {roundTotal}
+            {profile && isFollowed(current, profile) ? ' · something you follow' : ''}
             {current.outcome ? ' · already decided, the result is hidden until you vote' : ''}
           </ThemedText>
           <BillCard key={current.id} bill={current} />

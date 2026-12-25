@@ -3,6 +3,7 @@ import { Alert, StyleSheet, TextInput } from 'react-native';
 
 import { CityPicker } from '@/components/city-picker';
 import { SaveWithGoogle } from '@/components/google-account';
+import { FollowPicker } from '@/components/follow-picker';
 import { NotificationSettings } from '@/components/notification-settings';
 import { ExternalLink } from '@/components/external-link';
 import { ThemedText } from '@/components/themed-text';
@@ -14,7 +15,7 @@ import { confirmAction, googleAuthEnabled } from '@/lib/google';
 import { emailAuthEnabled } from '@/lib/supabase';
 
 export default function SettingsScreen() {
-  const { session, isAnonymous, signOut, jurisdictions } = useSession();
+  const { session, isAnonymous, signOut, jurisdictions, profile, updateProfile } = useSession();
 
   return (
     <Screen keyboardShouldPersistTaps="handled">
@@ -24,6 +25,16 @@ export default function SettingsScreen() {
 
       {jurisdictions.length > 1 ? <SectionLabel>City</SectionLabel> : null}
       <CityPicker />
+
+      {profile ? (
+        <>
+          <SectionLabel>What I follow</SectionLabel>
+          <Card style={{ gap: Spacing.three }}>
+            <ThemedText themeColor="textSecondary">These bills come first when you vote.</ThemedText>
+            <FollowPicker value={profile} onChange={(f) => updateProfile({ notify_subjects: f.notify_subjects, notify_impacts: f.notify_impacts }).catch(() => {})} />
+          </Card>
+        </>
+      ) : null}
 
       <NotificationSettings />
 

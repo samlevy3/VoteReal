@@ -9,6 +9,8 @@ interface SessionState {
   /** undefined while restoring from storage */
   session: Session | null | undefined;
   profile: Profile | null;
+  /** The profile has been fetched (it can still be null if that failed). */
+  profileLoaded: boolean;
   jurisdictions: Jurisdiction[];
   city: Jurisdiction | null;
   isAnonymous: boolean;
@@ -18,7 +20,7 @@ interface SessionState {
   /** Attach an email to an anonymous account so votes survive reinstalling. */
   linkEmail(email: string): Promise<void>;
   verifyLinkedEmail(email: string, code: string): Promise<void>;
-  updateProfile(patch: Partial<Pick<Profile, 'jurisdiction_id' | 'notify_new' | 'notify_decided' | 'notify_upcoming' | 'district_id' | 'notify_impacts' | 'notify_subjects' | 'filters'>>): Promise<void>;
+  updateProfile(patch: Partial<Pick<Profile, 'jurisdiction_id' | 'notify_new' | 'notify_decided' | 'notify_upcoming' | 'district_id' | 'notify_impacts' | 'notify_subjects' | 'notify_follows' | 'onboarded_at' | 'filters'>>): Promise<void>;
   signOut(): Promise<void>;
 }
 
@@ -89,10 +91,21 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [userId],
   );
 
+  // New profiles start on a default city that may have no bills yet. The app shows the first city that does,
+  // so save that one: alerts go by the saved city.
+  const savedCity = profile?.jurisdiction_id;
+  const fallbackCity = jurisdictions[0]?.id;
+  const cityMissing = !!savedCity && !!fallbackCity && !jurisdictions.some((j) => j.id === savedCity);
+  useEffect(() => {
+    if (cityMissing && fallbackCity && userId) supabase.from('profiles').update({ jurisdiction_id: fallbackCity }).eq('id', userId).then(() => {});
+  }, [cityMissing, fallbackCity, userId]);
+
+  const profileLoaded = !!userId && loaded?.userId === userId;
   const value = useMemo<SessionState>(
     () => ({
       session,
       profile,
+      profileLoaded,
       jurisdictions,
       city: jurisdictions.find((j) => j.id === profile?.jurisdiction_id) ?? jurisdictions[0] ?? null,
       isAnonymous: Boolean(session?.user.is_anonymous),
@@ -118,7 +131,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         fail((await supabase.auth.signOut()).error);
       },
     }),
-    [session, profile, jurisdictions, updateProfile],
+    [session, profile, profileLoaded, jurisdictions, updateProfile],
   );
 
   return <Ctx value={value}>{children}</Ctx>;

@@ -13,8 +13,9 @@ export function Screen({
   edges = ['top', 'left', 'right'],
   footer,
   topKey,
+  footerAboveTabs = true,
   ...rest
-}: { children: ReactNode; scroll?: boolean; edges?: Edge[]; /** Stays in view above the tab bar. */ footer?: ReactNode; /** Scrolls back to the top when this changes. */ topKey?: string } & ScrollViewProps) {
+}: { children: ReactNode; scroll?: boolean; edges?: Edge[]; /** Stays in view above the tab bar. */ footer?: ReactNode; /** Scrolls back to the top when this changes. */ topKey?: string; /** False on screens without the tab bar. */ footerAboveTabs?: boolean } & ScrollViewProps) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -32,7 +33,7 @@ export function Screen({
         <View style={[styles.scroll, { flex: 1 }]}>{inner}</View>
       )}
       {footer ? (
-        <View style={[styles.footer, { backgroundColor: theme.background, borderTopColor: theme.border, paddingBottom: BottomTabInset + (Platform.OS === 'ios' ? insets.bottom : 0) }]}>
+        <View style={[styles.footer, { backgroundColor: theme.background, borderTopColor: theme.border, paddingBottom: footerAboveTabs ? BottomTabInset + (Platform.OS === 'ios' ? insets.bottom : 0) : insets.bottom + Spacing.three }]}>
           <View style={styles.footerInner}>{footer}</View>
         </View>
       ) : null}

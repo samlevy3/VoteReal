@@ -16,17 +16,17 @@ export class GoogleAuthError extends Error {
   }
 }
 
-const redirectTo = () =>
-  Platform.OS === 'web' ? `${window.location.origin}/settings` : Linking.createURL('auth-callback');
+const redirectTo = (path: string) =>
+  Platform.OS === 'web' ? `${window.location.origin}${path}` : Linking.createURL('auth-callback');
 
 /**
  * mode 'link': attach Google to the current (anonymous) account, so its votes are kept.
  * mode 'signIn': switch to the VoteReal account that already uses this Google login.
- * On the web this leaves the page and comes back to /settings; see takeRedirectError().
+ * On the web this leaves the page and comes back to returnTo; that page should call takeRedirectError().
  */
-export async function continueWithGoogle(mode: 'link' | 'signIn'): Promise<void> {
+export async function continueWithGoogle(mode: 'link' | 'signIn', returnTo = '/settings'): Promise<void> {
   const native = Platform.OS !== 'web';
-  const options = { redirectTo: redirectTo(), skipBrowserRedirect: native };
+  const options = { redirectTo: redirectTo(returnTo), skipBrowserRedirect: native };
   const { data, error } =
     mode === 'link'
       ? await supabase.auth.linkIdentity({ provider: 'google', options })

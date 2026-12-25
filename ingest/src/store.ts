@@ -495,7 +495,7 @@ export class SupabaseStore implements Store, EnrichStore, ImpactNoticeStore {
 
   async impactFollowers(j: string) {
     const rows = check(
-      await this.db.from('profiles').select('id, notify_impacts, notify_subjects').eq('jurisdiction_id', j).eq('notify_new', false)
+      await this.db.from('profiles').select('id, notify_impacts, notify_subjects').eq('jurisdiction_id', j).eq('notify_new', false).eq('notify_follows', true)
         .or('notify_impacts.neq.{},notify_subjects.neq.{}').limit(100000),
       'impactFollowers',
     );

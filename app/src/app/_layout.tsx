@@ -6,6 +6,7 @@ import { Pressable, StyleSheet, useColorScheme, View } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { Colors, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { setPendingLink } from '@/lib/pending-link';
 import { registerForPush, useNotificationRouting } from '@/lib/notifications';
 import { SessionProvider, useSession } from '@/lib/session';
 import { isConfigured } from '@/lib/supabase';
@@ -33,15 +34,19 @@ function Root() {
   // Opened from a shared link (e.g. /bill/…) without an account: start one quietly and show that page,
   // instead of the welcome screen, which would send them to the home feed afterwards.
   const pathname = usePathname();
-  const [deepLink] = useState(() => (pathname && pathname !== '/' && pathname !== '/sign-in' ? pathname : null));
+  const [deepLink, setDeepLink] = useState(() => (/^\/(bill|member)\/./.test(pathname) ? pathname : null));
+  if (session && deepLink) setDeepLink(null); // done with it, so signing out later shows the welcome screen
   const [autoFailed, setAutoFailed] = useState(false);
   const autoStarting = isConfigured && session === null && !!deepLink && !autoFailed;
   const started = useRef(false); // once only: startAnonymous changes identity as the session loads
   useEffect(() => {
     if (!autoStarting || started.current) return;
     started.current = true;
-    startAnonymous().catch(() => setAutoFailed(true));
-  }, [autoStarting, startAnonymous]);
+    setPendingLink(deepLink); // if this fails, the welcome screen continues to it
+    startAnonymous()
+      .then(() => setPendingLink(null))
+      .catch(() => setAutoFailed(true));
+  }, [autoStarting, startAnonymous, deepLink]);
 
   useEffect(() => {
     if (ready && !autoStarting) SplashScreen.hideAsync();
@@ -61,6 +66,7 @@ function Root() {
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Protected guard={!!session}>
         <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="setup" />
         <Stack.Screen name="bill/[id]" options={detailOptions} />
         <Stack.Screen name="member/[id]" options={detailOptions} />
         <Stack.Screen name="district" options={{ headerShown: true, headerBackTitle: 'Back', headerShadowVisible: false, presentation: 'modal' }} />

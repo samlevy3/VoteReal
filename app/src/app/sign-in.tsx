@@ -1,5 +1,5 @@
-import { router } from 'expo-router';
-import { useState } from 'react';
+import { router, type Href } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -9,7 +9,8 @@ import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { castVote, fetchSampleBill, useLoad } from '@/lib/data';
 import { useSession } from '@/lib/session';
-import { continueWithGoogle, googleAuthEnabled } from '@/lib/google';
+import { continueWithGoogle, googleAuthEnabled, takeRedirectError } from '@/lib/google';
+import { pendingLink, setPendingLink } from '@/lib/pending-link';
 import { emailAuthEnabled } from '@/lib/supabase';
 
 export default function SignIn() {
@@ -26,10 +27,30 @@ export default function SignIn() {
   /** Their first vote: start an account quietly, record it, and show how the council voted. */
   const tryIt = (id: string, vote: boolean) =>
     run(async () => {
-      await startAnonymous();
-      await castVote(id, vote);
-      router.push({ pathname: '/bill/[id]', params: { id } });
+      setPendingLink(`/bill/${id}`); // so the vote screen doesn't open setup before we get there
+      try {
+        await startAnonymous();
+        await castVote(id, vote);
+        router.push({ pathname: '/bill/[id]', params: { id } });
+      } finally {
+        setPendingLink(null);
+      }
     });
+
+  /** Start, then carry on to the shared page they came for, if any. */
+  const begin = async () => {
+    const next = pendingLink();
+    await startAnonymous();
+    setPendingLink(null);
+    if (next) router.replace(next as Href);
+  };
+
+  // Coming back from Google without finishing.
+  useEffect(() => {
+    const err = takeRedirectError();
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (err) setError(`Google sign-in didn't finish. ${err.message}`);
+  }, []);
 
   async function run(fn: () => Promise<void>, next?: () => void) {
     setBusy(true);
@@ -84,9 +105,9 @@ export default function SignIn() {
         <View style={{ gap: Spacing.three }}>
           {mode === 'start' ? (
             <>
-              <Button label="Get started" loading={busy} onPress={() => run(startAnonymous)} />
+              <Button label="Get started" loading={busy} onPress={() => run(begin)} />
               {googleAuthEnabled ? (
-                <Button label="Sign in with Google" variant="secondary" disabled={busy} onPress={() => run(() => continueWithGoogle('signIn'))} />
+                <Button label="Sign in with Google" variant="secondary" disabled={busy} onPress={() => run(() => continueWithGoogle('signIn', pendingLink() ?? '/'))} />
               ) : null}
               {emailAuthEnabled ? <Button label="I have an account" variant="ghost" onPress={() => setMode('email')} /> : null}
               <ThemedText type="small" themeColor="textSecondary" style={{ textAlign: 'center' }}>

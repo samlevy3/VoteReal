@@ -127,9 +127,14 @@ export interface Profile {
   notify_decided: boolean;
   notify_upcoming: boolean;
   district_id: string | null;
-  /** With notify_new off: alert only for new bills affecting these groups or on these topics. */
+  /** With notify_new off: alert only for new bills affecting these groups or on these topics.
+   *  These bills also come first on the vote screen. */
   notify_impacts: string[];
   notify_subjects: string[];
+  /** With notify_new off: whether what they follow sends alerts at all. */
+  notify_follows: boolean;
+  /** Null until first-time setup is finished or skipped. */
+  onboarded_at: string | null;
   /** Saved filters per screen ({ vote, history }); see useSavedFilters. */
   filters: Record<string, unknown>;
 }
