@@ -8,7 +8,8 @@
     "scheme": "votereal",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "bundleIdentifier": "com.samlevy.votereal"
+      "bundleIdentifier": "com.samlevy.votereal",
+      "infoPlist": { "ITSAppUsesNonExemptEncryption": false }
     },
     "android": {
       "adaptiveIcon": {

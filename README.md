@@ -98,12 +98,18 @@ cp .env.example .env   # fill in EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABA
 npx expo start
 ```
 
-Push notifications need a development build, not Expo Go, plus an EAS project ID:
+### iPhone app (TestFlight)
+
+Needs a paid Apple Developer account and a free Expo account. From `app/`:
 
 ```bash
-npx eas-cli@latest init                       # writes extra.eas.projectId into app.json
-npx eas-cli@latest build --profile development
+npx eas-cli@latest login
+npx eas-cli@latest init      # links the project and writes its ID into app.json; commit that
+npx testflight               # builds in the cloud and uploads to TestFlight
 ```
+
+Build settings are in `app/eas.json`. Everything in its `env` block is public by design; never put a secret there.
+Notifications don't work in Expo Go.
 
 ## Notifications
 

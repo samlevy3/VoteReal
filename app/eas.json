@@ -1,0 +1,17 @@
+{
+  "cli": { "version": ">= 16.0.0", "appVersionSource": "remote" },
+  "build": {
+    "base": {
+      "node": "22.13.0",
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://oxzbaxrtdiwgpsjxmpxy.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_U7zdIWZjuSs2xXQMY2QAng_1QnSyuoE",
+        "EXPO_PUBLIC_EMAIL_AUTH": "false",
+        "EXPO_PUBLIC_GOOGLE_AUTH": "true",
+        "EXPO_PUBLIC_SITE_URL": "https://votereal.heysamlevy.com"
+      }
+    },
+    "production": { "extends": "base", "environment": "production", "autoIncrement": true }
+  },
+  "submit": { "production": {} }
+}
