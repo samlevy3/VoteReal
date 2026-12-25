@@ -3,7 +3,9 @@
 // NEIGHBORHOOD COMMISSIONS" and "SUMMARY OF TESTIMONY"; we send those to the AI, not the whole report.
 
 export const MAX_RECORD_CHARS = 40_000;
-const START = /(position of the (executive|mayor)|comments of (the )?advisory neighborhood|summary of (the )?testimony|public hearing|witness(es)? (list|testimony))/i;
+// Section headings only; phrases like "public hearing" also appear in the background and the timeline.
+const START =
+  /(position of the (executive|mayor|administration)|executive(’s|'s)? position|(comments|recommendations) (of|from) (the )?advisory neighborhood|advisory neighborhood commission comments|summary of (the )?(public |witness )?testimony|witness list)/i;
 const END = /(impact on existing law|fiscal impact|section[- ]by[- ]section|committee action|analysis of (the )?legislation)/i;
 
 /**
@@ -11,13 +13,15 @@ const END = /(impact on existing law|fiscal impact|section[- ]by[- ]section|comm
  * real section follows it: in a table of contents the next heading comes right after, so those are skipped.
  */
 export function recordExcerpt(report: string, max = MAX_RECORD_CHARS): string {
-  const text = report.replace(/[ \t]+/g, ' ');
+  // Drop table-of-contents entries ("POSITION OF THE EXECUTIVE ........ 6"): dotted leaders and a page number.
+  const text = report.replace(/[ \t]+/g, ' ').replace(/[^\n.]{0,160}?(?:\. ?){4,}\s*\d{1,3}\b/g, ' ');
   for (const m of text.matchAll(new RegExp(START.source, 'gi'))) {
     const p = m.index!;
     const from = p + m[0].length;
     const endRel = text.slice(from).search(END);
     const end = endRel >= 0 ? from + endRel : text.length;
-    if (end - p >= 300) return text.slice(p, Math.min(end, p + max));
+    // Count real words, not dots or spaces, so leftover contents fragments don't pass as a section.
+    if (text.slice(p, end).replace(/[^A-Za-z]/g, '').length >= 250) return text.slice(p, Math.min(end, p + max)).trim();
   }
   return text.slice(0, max);
 }

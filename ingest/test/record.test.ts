@@ -19,6 +19,29 @@ describe('hearing record', () => {
     expect(x).not.toContain('BACKGROUND AND NEED');
   });
 
+  it('skips a real DC-style contents page with dotted leaders and page numbers', () => {
+    const dc = [
+      'TABLE OF CONTENTS',
+      'I. BACKGROUND AND NEED .......................................................... 2',
+      'II. LEGISLATIVE CHRONOLOGY ...................................................... 5',
+      'III. POSITION OF THE EXECUTIVE ..................................................................................... 6',
+      'IV. ADVISORY NEIGHBORHOOD COMMISSION COMMENTS ..................................... 6',
+      'V. SUMMARY OF PUBLIC TESTIMONY ........................................................................... 7',
+      'VI. IMPACT ON EXISTING LAW ...................................................... 8',
+      'I. BACKGROUND AND NEED ' + 'Context about the bill. '.repeat(40),
+      'III. POSITION OF THE EXECUTIVE The Office of the Attorney General testified in support of the bill as introduced.',
+      'IV. ADVISORY NEIGHBORHOOD COMMISSION COMMENTS The Committee received no comments.',
+      'V. SUMMARY OF PUBLIC TESTIMONY The Committee held a public hearing. Ms. Ana Ruiz, Legal Aid DC, testified in support, citing delays in court. ' +
+        'Mr. Tom Hale, DC Chamber of Commerce, testified in opposition, citing compliance costs. '.repeat(3),
+      'VI. IMPACT ON EXISTING LAW Amends Title 16.',
+    ].join('\n');
+    const x = recordExcerpt(dc);
+    expect(x.startsWith('POSITION OF THE EXECUTIVE The Office of the Attorney General')).toBe(true);
+    expect(x).toContain('DC Chamber of Commerce, testified in opposition');
+    expect(x).not.toContain('......');
+    expect(x).not.toContain('Amends Title 16');
+  });
+
   it('falls back to the start of the report when there are no record headings', () => {
     expect(recordExcerpt('Plain memo with no headings.', 10)).toBe('Plain memo');
   });

@@ -10,7 +10,7 @@ import { tagByRules } from './subjects.ts';
 import type { NormalizedBill, SourceAdapter } from './types.ts';
 
 /** Bump to force every bill to be re-fetched and re-processed on the next run. */
-export const PIPELINE_VERSION = 'p5';
+export const PIPELINE_VERSION = 'p6';
 
 export interface RunOptions {
   jurisdiction: string;
@@ -27,7 +27,7 @@ export interface RunOptions {
   push?: (messages: PushMessage[]) => Promise<PushResult>;
   log?: (msg: string) => void;
   /** Downloads and extracts official documents; set to null to skip (tests, dry runs). */
-  extract?: ((url: string) => Promise<Extracted | null>) | null;
+  extract?: ((url: string, o?: { maxChars?: number }) => Promise<Extracted | null>) | null;
   /** City settings synced into the jurisdictions table. */
   meta?: JurisdictionMeta;
   /** Council district boundaries; omit for bodies elected entirely citywide. */
@@ -94,7 +94,7 @@ export async function runJurisdiction(o: RunOptions): Promise<RunSummary> {
           bill.votes.map((v) => ({ externalId: v.memberExternalId, name: v.memberName })),
           false, // active flags are set from the newest roll call below (or from the roster)
         );
-        const { extras, text, record } = await prepare(bill, o.extract === undefined ? (u) => extractDocument(u) : o.extract, log, o.routinePatterns, o.versionPatterns);
+        const { extras, text, record } = await prepare(bill, o.extract === undefined ? (u, x) => extractDocument(u, x) : o.extract, log, o.routinePatterns, o.versionPatterns);
         const billId = await o.store.upsertBill(o.jurisdiction, bill, l.hash, extras);
         if (text || record) await o.store.saveBillText(billId, text?.text ?? '', text?.source ?? null, record);
         await o.store.replaceVotes(
@@ -157,16 +157,16 @@ export async function runJurisdiction(o: RunOptions): Promise<RunSummary> {
  */
 export async function prepare(
   bill: NormalizedBill,
-  extract: ((url: string) => Promise<Extracted | null>) | null,
+  extract: ((url: string, o?: { maxChars?: number }) => Promise<Extracted | null>) | null,
   log: (m: string) => void,
   routinePatterns: RegExp[] = [],
   versionPatterns: VersionPattern[] = [],
 ): Promise<{ extras: BillExtras; text: { text: string; source: string } | null; record: { text: string; source: string } | null }> {
   let officialSummary = bill.officialSummary ?? null;
-  const tryExtract = async (url: string) => {
+  const tryExtract = async (url: string, opts?: { maxChars?: number }) => {
     if (!extract) return null;
     try {
-      return await extract(url);
+      return await extract(url, opts);
     } catch (err) {
       log(`  could not read ${url}: ${(err as Error).message}`);
       return null;
@@ -190,7 +190,8 @@ export async function prepare(
   // The hearing record (committee report): kept separately, and only the parts that say who stood where.
   let record: { text: string; source: string } | null = null;
   if (bill.recordDoc) {
-    const doc = await tryExtract(bill.recordDoc.url);
+    // Reports put testimony near the end, so read the whole thing (the excerpt keeps only the record sections).
+    const doc = await tryExtract(bill.recordDoc.url, { maxChars: 400_000 });
     if (doc && doc.text.length >= 400) record = { text: recordExcerpt(doc.text), source: bill.recordDoc.url };
   }
 
