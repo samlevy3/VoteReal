@@ -151,6 +151,9 @@ describe('impacts', () => {
     expect(t('low_income', 'helps low-income residents pay rent')).toEqual([]); // made-up quote
     expect(t('aliens', 'give each tenant 90 days notice')).toEqual([]);
     expect(parseImpacts(['renters'], text)).toEqual([]);
+    // The title naming the group is evidence enough, even if the quote is loose.
+    expect(parseImpacts([{ group: 'workers', quote: 'injured people' }], text, "Workers' Compensation Amendment Act")).toEqual(['workers']);
+    expect(parseImpacts([{ group: 'homeowners', quote: 'investment income' }], text, 'Wealth Proceeds Tax Amendment Act')).toEqual([]);
   });
 });
 

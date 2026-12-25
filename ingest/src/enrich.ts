@@ -8,7 +8,7 @@ import { isSubject, SUBJECT_IDS, SUBJECTS, type SubjectId } from './subjects.ts'
 
 export const AI_MODEL = 'claude-haiku-5-5';
 /** Bump when the prompt or schema changes; every bill is regenerated on the next run. */
-export const PROMPT_VERSION = 'v8';
+export const PROMPT_VERSION = 'v9';
 /** Bump when only the hearing-record rules change. */
 export const RECORD_VERSION = 'r2';
 const MAX_TEXT_CHARS = 40_000; // ~10k tokens of bill text, well under the 100k price threshold
@@ -106,11 +106,12 @@ Rules:
   fiscal note alone does not count. Use government only for how government itself works (elections, ethics,
   agencies, council rules, public records), not just because an agency carries the bill out.
 - Pick 0-4 subtopics, only from under the subjects you chose.
-- Pick 0-3 impacts: groups whose own rights, costs, benefits or duties the bill changes directly. Most bills have 0 or 1.
-  For each, copy a quote of 3 to 25 words, exactly as written in the bill text or official summary, that names the group
-  as the one the rule applies to. If you can't find such words, leave the group out. A passing mention, a definition, a
-  funding source or a likely side effect doesn't count. Leave impacts empty for internal government matters, contracts,
-  and ceremonial items.
+- Pick 0-3 impacts: groups whose own rights, costs, services, benefits or duties the bill changes. Most policy bills have
+  1 or 2, so check the list for each one: a workers' compensation bill affects workers, Metro funding affects transit
+  riders, parking ticket rules affect drivers, a child labor bill affects families and workers. For each group, copy a quote
+  of 3 to 25 words from the title, official summary or bill text that mentions them. Leave out groups only touched
+  indirectly (a general tax isn't "homeowners"; a ticket price cap isn't "low_income"; housing inside a stadium deal isn't
+  "seniors"). Leave impacts empty for internal government matters and ceremonial items.
 - Mark routine = true only for ceremonial or housekeeping items with little policy effect: naming or designating places,
   extending a deadline or property-disposition authority, confirming appointments, accepting grants, or technical corrections.
 - tradeoffs: from the bill text only. "does" lists the main things the bill would achieve and for whom; "costs" lists the
@@ -221,6 +222,7 @@ export function hasEnoughText(c: EnrichCandidate): boolean {
 }
 
 /** What a quote may come from: not the hearing record, where witnesses mention anyone. */
+const headlineOf = (c: EnrichCandidate) => [c.title, c.officialTitle, c.officialSummary].filter(Boolean).join('\n');
 const officialText = (c: EnrichCandidate) => [c.title, c.officialTitle, c.officialSummary, c.text].filter(Boolean).join('\n');
 
 export function inputFor(c: EnrichCandidate): string {
@@ -265,7 +267,7 @@ const sentence = (v: unknown, max: number) => {
 };
 
 /** Validate and normalize the model's tool input. Returns null if unusable. */
-export function parseAiOutput(content: unknown[], recordText: string | null = null, fileNumber = '', sourceText = ''): AiResult | null {
+export function parseAiOutput(content: unknown[], recordText: string | null = null, fileNumber = '', sourceText = '', headline = '', onReject?: (why: string) => void): AiResult | null {
   const block = content.find((b): b is { type: 'tool_use'; name: string; input: Record<string, unknown> } =>
     typeof b === 'object' && b !== null && (b as { type?: string }).type === 'tool_use' && (b as { name?: string }).name === TOOL_NAME,
   );
@@ -287,7 +289,7 @@ export function parseAiOutput(content: unknown[], recordText: string | null = nu
     [...new Set((Array.isArray(v) ? v : []).filter((s): s is T => typeof s === 'string' && ok(s)))].slice(0, max);
   // A subtopic only counts under a subject the bill was tagged with.
   const subtopics = pick(i.subtopics, isSubtopic, 4).filter((s) => subjects.includes(subtopicParent(s)));
-  const impacts = parseImpacts(i.impacts, sourceText);
+  const impacts = parseImpacts(i.impacts, sourceText, headline, onReject);
   return {
     summary,
     subjects,
@@ -301,15 +303,21 @@ export function parseAiOutput(content: unknown[], recordText: string | null = nu
 
 const squash = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, '');
 
-/** A group is tagged only when its quote really is in the official text and names that group. */
-export function parseImpacts(v: unknown, sourceText: string): ImpactId[] {
-  const source = squash(sourceText); // no spaces or hyphens, so PDF line breaks don't matter
+/**
+ * A group is tagged only with evidence in the official text: the title or official summary names it, or the quote
+ * is really there and names it. `headline` is the title and summary; `source` is everything.
+ */
+export function parseImpacts(v: unknown, source: string, headline = '', onReject?: (why: string) => void): ImpactId[] {
+  const text = squash(source); // no spaces or hyphens, so PDF line breaks don't matter
   const out = new Set<ImpactId>();
   for (const x of Array.isArray(v) ? v : []) {
     const o = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>;
-    if (typeof o.group !== 'string' || !isImpact(o.group) || typeof o.quote !== 'string') continue;
-    const quote = squash(o.quote);
-    if (quote.length >= 10 && source.includes(quote) && IMPACT_WORDS[o.group].test(`${o.quote} `)) out.add(o.group);
+    if (typeof o.group !== 'string' || !isImpact(o.group)) continue;
+    const words = IMPACT_WORDS[o.group];
+    const quote = typeof o.quote === 'string' ? o.quote : '';
+    const real = squash(quote).length >= 10 && text.includes(squash(quote));
+    if (words.test(`${headline} `) || (real && words.test(`${quote} `))) out.add(o.group);
+    else onReject?.(`${o.group}: ${real ? "quote doesn't name them" : 'quote not in the text'}: "${quote.slice(0, 90)}"`);
   }
   return [...out].slice(0, 3);
 }
@@ -406,7 +414,7 @@ export async function runEnrichment(o: {
         if (!hash) continue;
         const src = sources.get(r.custom_id);
         const parsed =
-          r.result.type === 'succeeded' && r.result.message ? parseAiOutput(r.result.message.content, src?.recordText, src?.fileNumber, src ? officialText(src) : '') : null;
+          r.result.type === 'succeeded' && r.result.message ? parseAiOutput(r.result.message.content, src?.recordText, src?.fileNumber, src ? officialText(src) : '', src ? headlineOf(src) : '', (why) => log(`tag dropped, ${src?.fileNumber} ${why}`)) : null;
         if (!parsed) {
           bad++;
           continue;

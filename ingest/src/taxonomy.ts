@@ -48,7 +48,7 @@ export const IMPACT_WORDS: Record<keyof typeof IMPACTS, RegExp> = {
   workers: /employee|worker|wage|labor|apprentice|occupation|licensee|member of the (police|fire)|personnel/i,
   small_business: /small business|local business|business enterprise|establishment|restaurant|retailer|vendor|contractor|licensee|merchant/i,
   drivers: /driver|motor vehicle|motorist|parking|traffic|vehicle (owner|registration)|operator/i,
-  transit_riders: /transit|metro|wmata|bus|rail|rider/i,
+  transit_riders: /\b(transit|metro(rail|bus)?|wmata|bus(es)?|rail|riders?)\b/i,
   walk_bike: /pedestrian|bicycl|cyclist|sidewalk|crosswalk|bike/i,
   low_income: /low[- ]income|lower[- ]income|moderate[- ]income|median family income|affordable|poverty|medicaid|snap|tanf|voucher|public benefit|needs-based|income[- ]eligible|financial assistance|utility affordability/i,
   unhoused: /homeless|unhoused|shelter/i,
