@@ -1,6 +1,6 @@
 // AI enrichment: plain-language summaries and subject tags, generated once per bill version
 // with Claude Haiku through the Message Batches API (half price; results arrive within minutes to hours).
-import { MAX_RECORD_CHARS, namedIn } from './record.ts';
+import { checkedStance, MAX_RECORD_CHARS, namedIn } from './record.ts';
 import { IMPACT_HINTS, IMPACT_IDS, isImpact, isSubtopic, SUBTOPIC_IDS, SUBTOPICS, subtopicParent, type ImpactId, type SubtopicId } from './taxonomy.ts';
 import { createHash } from 'node:crypto';
 
@@ -9,6 +9,8 @@ import { isSubject, SUBJECT_IDS, SUBJECTS, type SubjectId } from './subjects.ts'
 export const AI_MODEL = 'claude-haiku-5-5';
 /** Bump when the prompt or schema changes; every bill is regenerated on the next run. */
 export const PROMPT_VERSION = 'v7';
+/** Bump when only the hearing-record rules change. */
+export const RECORD_VERSION = 'r2';
 const MAX_TEXT_CHARS = 40_000; // ~10k tokens of bill text, well under the 100k price threshold
 const MAX_PER_BATCH = 1_000;
 
@@ -79,7 +81,7 @@ export interface EnrichStore {
   enrichCandidates(): Promise<EnrichCandidate[]>;
   saveAi(billId: string, r: AiResult & { model: string; inputHash: string }): Promise<void>;
   /** Hearing record texts, to check names in results collected on a later run. */
-  recordTexts(billIds: string[]): Promise<Map<string, string>>;
+  recordTexts(billIds: string[]): Promise<Map<string, { text: string; fileNumber: string }>>;
 }
 
 /** The slice of the Anthropic batch API we use; easy to fake in tests. */
@@ -121,8 +123,8 @@ Rules:
 - record: only when a committee report excerpt is provided. List EVERY witness and commenter in the report, one entry each,
   copying names exactly. kind is "organization" for anyone speaking for a group, business or institution, "official" for
   neighborhood commissioners and government officials outside the executive, and "resident" for anyone speaking for
-  themselves (often "public witness"). stance is what the report says they took on THIS bill: "mixed" for concerns or
-  support only with changes, "unclear" if the report doesn't say or they spoke about a different bill. Leave personal
+  themselves (often "public witness"). stance is what the report says they took on THIS bill: "mixed" for concerns
+  without stated opposition or support only with changes, "unclear" if the report doesn't say or they spoke about a different bill. Leave personal
   details (health, family, finances) out of reasons. Give the executive's (Mayor's or agencies') position as the report
   states it, or not_stated; don't list executive witnesses again as witnesses.`;
 
@@ -227,7 +229,9 @@ export function inputFor(c: EnrichCandidate): string {
 }
 
 export function inputHash(c: EnrichCandidate, model = AI_MODEL): string {
-  return createHash('sha1').update(`${PROMPT_VERSION}|${model}|${inputFor(c)}`).digest('hex');
+  // Bills with a hearing record carry their own version, so changing its rules doesn't redo every summary.
+  const version = c.recordText ? `${PROMPT_VERSION}|${RECORD_VERSION}` : PROMPT_VERSION;
+  return createHash('sha1').update(`${version}|${model}|${inputFor(c)}`).digest('hex');
 }
 
 export function buildRequest(c: EnrichCandidate, model = AI_MODEL) {
@@ -252,7 +256,7 @@ const sentence = (v: unknown, max: number) => {
 };
 
 /** Validate and normalize the model's tool input. Returns null if unusable. */
-export function parseAiOutput(content: unknown[], recordText: string | null = null): AiResult | null {
+export function parseAiOutput(content: unknown[], recordText: string | null = null, fileNumber = ''): AiResult | null {
   const block = content.find((b): b is { type: 'tool_use'; name: string; input: Record<string, unknown> } =>
     typeof b === 'object' && b !== null && (b as { type?: string }).type === 'tool_use' && (b as { name?: string }).name === TOOL_NAME,
   );
@@ -282,7 +286,7 @@ export function parseAiOutput(content: unknown[], recordText: string | null = nu
     impacts,
     routine: typeof i.routine === 'boolean' ? i.routine : null,
     tradeoffs: confident ? parseTradeoffs(i.tradeoffs) : null,
-    record: recordText ? parseRecord(i.record, recordText) : null,
+    record: recordText ? parseRecord(i.record, recordText, fileNumber) : null,
   };
 }
 
@@ -300,7 +304,7 @@ export function parseTradeoffs(v: unknown): AiTradeoffs | null {
  * Turn the witness list into the public record. Anyone the report doesn't name is dropped, counting is done here
  * rather than by the model, organizations and officials are named, and residents are only counted.
  */
-export function parseRecord(v: unknown, report: string): AiRecord | null {
+export function parseRecord(v: unknown, report: string, fileNumber = ''): AiRecord | null {
   if (!v || typeof v !== 'object') return null;
   const r = v as Record<string, unknown>;
   const sides = ['support', 'oppose', 'mixed'] as const;
@@ -318,8 +322,9 @@ export function parseRecord(v: unknown, report: string): AiRecord | null {
     const name = sentence(o.name, 120);
     const org = sentence(o.organization, 120);
     const reason = sentence(o.reason, 220);
-    const side = sides.find((s) => s === o.stance) as Side | undefined;
+    const claimed = sides.find((s) => s === o.stance) as Side | undefined;
     const id = name ?? org;
+    const side = claimed && id ? checkedStance(claimed, id, report, fileNumber) : null;
     if (!side || !id || !reason || !namedIn(id, report) || seen.has(id.toLowerCase())) continue;
     seen.add(id.toLowerCase());
     record.totals[side]++;
@@ -370,7 +375,7 @@ export async function runEnrichment(o: {
         const hash = expected.get(r.custom_id);
         if (!hash) continue;
         const parsed =
-          r.result.type === 'succeeded' && r.result.message ? parseAiOutput(r.result.message.content, records.get(r.custom_id) ?? null) : null;
+          r.result.type === 'succeeded' && r.result.message ? parseAiOutput(r.result.message.content, records.get(r.custom_id)?.text ?? null, records.get(r.custom_id)?.fileNumber) : null;
         if (!parsed) {
           bad++;
           continue;

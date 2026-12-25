@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { namedIn, recordExcerpt } from '../src/record.ts';
+import { checkedStance, namedIn, recordExcerpt } from '../src/record.ts';
 
 const report = [
   'COMMITTEE REPORT',
@@ -54,5 +54,17 @@ describe('hearing record', () => {
     expect(namedIn('AAA Mid-Atlantic', report)).toBe(false);
     expect(namedIn('Insurance Association of the District', report)).toBe(false);
     expect(namedIn('', report)).toBe(false);
+  });
+
+  it('only calls someone opposed when the report says so', () => {
+    const r = [
+      'Monica Hop, Policy Director, ACLU-DC, expressed concerns about Bill 26-\n208, noting long-term consequences. J.P. Szym, Commissioner, ANC 3D07, testified in opposition to Bill 26-208.',
+      'Tom Glass, Director, D.C. Insurance Federation, testified in opposition to Bill 25-810, citing cost.',
+      'See National Conference on Retirement, Understanding DROPs (describing a benefit provision) at 4.',
+    ].join(' ');
+    expect(checkedStance('oppose', 'Monica Hop', r, 'B26-0208')).toBe('mixed');
+    expect(checkedStance('oppose', 'J.P. Szym', r, 'B26-0208')).toBe('oppose');
+    expect(checkedStance('oppose', 'Tom Glass', r, 'B26-0057')).toBeNull(); // last session's bill
+    expect(checkedStance('support', 'National Conference on Retirement', r, 'B26-0100')).toBeNull(); // a footnote
   });
 });

@@ -297,10 +297,13 @@ export class SupabaseStore implements Store, EnrichStore, ImpactNoticeStore {
   }
 
   async recordTexts(billIds: string[]) {
-    const out = new Map<string, string>();
+    const out = new Map<string, { text: string; fileNumber: string }>();
     for (const part of chunks(billIds, 200)) {
-      const rows = check(await this.db.from('bill_texts').select('bill_id, record_text').in('bill_id', part).not('record_text', 'is', null), 'recordTexts');
-      for (const r of rows) out.set(r.bill_id, r.record_text);
+      const rows = check(await this.db.from('bill_texts').select('bill_id, record_text, bills(file_number)').in('bill_id', part).not('record_text', 'is', null), 'recordTexts');
+      for (const r of rows) {
+        const b = (Array.isArray(r.bills) ? r.bills[0] : r.bills) as { file_number: string } | null;
+        out.set(r.bill_id, { text: r.record_text, fileNumber: b?.file_number ?? '' });
+      }
     }
     return out;
   }

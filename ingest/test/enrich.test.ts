@@ -87,7 +87,7 @@ class FakeStore implements EnrichStore {
   async finishBatch(id: string, status: string) { this.batches.find((b) => b.id === id)!.status = status; }
   async enrichCandidates() { return this.cands; }
   async recordTexts(ids: string[]) {
-    return new Map(this.cands.filter((c) => ids.includes(c.id) && c.recordText).map((c) => [c.id, c.recordText!]));
+    return new Map(this.cands.filter((c) => ids.includes(c.id) && c.recordText).map((c) => [c.id, { text: c.recordText!, fileNumber: c.fileNumber }]));
   }
   async saveAi(id: string, r: { inputHash: string }) {
     this.saved.set(id, r);
@@ -158,7 +158,7 @@ describe('for and against', () => {
   });
 
   const w = (kind: string, name: string, organization: string, stance: string, reason = 'A reason.') => ({ kind, name, organization, stance, reason });
-  const long = report + ' Ana Ruiz, DC Tenants Union. Bo Lee, public witness, testified in support. Cy Day, public witness, opposed it. Dee Fox, Apartment and Office Building Association of Metropolitan Washington.';
+  const long = report + ' Ana Ruiz, DC Tenants Union. Bo Lee, public witness, testified in support. Cy Day, public witness, opposed it. Dee Fox, Apartment and Office Building Association of Metropolitan Washington, testified in opposition.';
 
   it('names organizations, only counts residents, and drops anyone the report does not name', () => {
     const r = parseRecord(

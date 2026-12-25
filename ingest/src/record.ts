@@ -40,3 +40,44 @@ export function namedIn(who: string, report: string): boolean {
   const words = base.split(' ').filter((w) => w.length >= 3 && !['the', 'and', 'for', 'inc'].includes(w));
   return words.length > 0 && words.every((w) => text.includes(` ${w} `));
 }
+
+/** What the report says about someone right after each mention of their name. */
+function passages(who: string, report: string): string[] {
+  const text = report.replace(/\s+/g, ' ').replace(/(\d{2})- (\d)/g, '$1-$2');
+  const out: string[] = [];
+  const lower = text.toLowerCase();
+  const key = who.replace(/\s+/g, ' ').toLowerCase();
+  for (let at = lower.indexOf(key); at >= 0 && key; at = lower.indexOf(key, at + key.length)) {
+    const after = text.slice(at + key.length, at + key.length + 450);
+    const [first = '', second = ''] = after.split(/(?<=[a-z0-9)”"]{2}\.)\s+(?=[A-Z])/);
+    // The next sentence counts only if it's still about them; otherwise it's the next witness.
+    out.push(/^(he|she|they|the (witness|organization|association|group)|mr|ms|mrs|dr)\b/i.test(second) ? `${first} ${second}` : first);
+  }
+  return out;
+}
+
+const billNumbers = (s: string) => [...s.matchAll(/\b(?:B|Bill )\s?(\d{2})-0*(\d{1,4})\b/gi)].map((m) => `${m[1]}-${Number(m[2])}`);
+
+/**
+ * What the report's own words support, whatever the AI said:
+ * - null when the testimony is about another bill (often last session's version), or the name is only a citation;
+ * - "mixed" instead of "oppose" when the report says concerns, not opposition.
+ */
+export function checkedStance(
+  stance: 'support' | 'oppose' | 'mixed',
+  who: string,
+  report: string,
+  fileNumber: string,
+): 'support' | 'oppose' | 'mixed' | null {
+  const found = passages(who, report);
+  if (!found.length) return stance === 'oppose' ? 'mixed' : stance; // name written differently: don't claim opposition
+  const spoke = found.filter((p) => /testif|testimony|witness|comment|submitted|statement|resolution|support|oppos|concern|stated|urged|recommend|wrote|letter/i.test(p));
+  if (!spoke.length) return null;
+  const mine = billNumbers(fileNumber)[0];
+  if (mine) {
+    const about = spoke.map(billNumbers).filter((n) => n.length);
+    if (about.length && !about.some((n) => n.includes(mine))) return null;
+  }
+  if (stance === 'oppose' && !spoke.some((p) => /oppos|against (the|this) (bill|legislation|measure)|object(s|ed)? to|not (move|pass|advance|adopt|support)|reject/i.test(p))) return 'mixed';
+  return stance;
+}
