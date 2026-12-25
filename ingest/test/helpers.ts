@@ -72,8 +72,8 @@ export class MemoryStore implements Store {
   async setActiveMembers(j: string, ids: string[]) {
     for (const [k, m] of this.members) if (k.startsWith(`${j}:`)) m.active = ids.includes(k.slice(j.length + 1));
   }
-  texts = new Map<string, { text: string; source: string }>();
-  async saveBillText(billId: string, text: string, source: string) { this.texts.set(billId, { text, source }); }
+  texts = new Map<string, { text: string; source: string | null; record: { text: string; source: string } | null }>();
+  async saveBillText(billId: string, text: string, source: string | null, record?: { text: string; source: string } | null) { this.texts.set(billId, { text, source, record: record ?? null }); }
   async upsertBill(j: string, b: NormalizedBill, hash: string, extras?: BillExtras) {
     const k = `${j}:${b.externalId}`;
     const prev = this.bills.get(k);

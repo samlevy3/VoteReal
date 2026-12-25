@@ -71,6 +71,26 @@ export interface Bill {
   subtopics: string[];
   /** AI summary hidden after reader reports, until it's regenerated. */
   ai_hidden: boolean;
+  /** Who supported or opposed it in the official hearing record (names checked against the report). */
+  ai_record: AiRecord | null;
+  /** What it would do vs. what it would cost or limit, written by AI from the bill text. */
+  ai_tradeoffs: AiTradeoffs | null;
+}
+
+export type Stance = 'support' | 'oppose' | 'mixed' | 'neutral' | 'not_stated';
+export interface Position {
+  who: string;
+  reason: string;
+}
+export interface AiRecord {
+  executive: { stance: Stance; summary: string | null };
+  support: Position[];
+  oppose: Position[];
+  mixed: Position[];
+}
+export interface AiTradeoffs {
+  does: string[];
+  costs: string[];
 }
 
 export interface Member {

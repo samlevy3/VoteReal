@@ -3,13 +3,14 @@ import { excerpt, extractDocument, type Extracted } from './documents.ts';
 import { Http } from './http.ts';
 import { sendPush, type PushMessage, type PushResult } from './push.ts';
 import { familyOf, type VersionPattern } from './families.ts';
+import { recordExcerpt } from './record.ts';
 import { isRoutine } from './routine.ts';
 import type { BillExtras, JurisdictionMeta, Store } from './store.ts';
 import { tagByRules } from './subjects.ts';
 import type { NormalizedBill, SourceAdapter } from './types.ts';
 
 /** Bump to force every bill to be re-fetched and re-processed on the next run. */
-export const PIPELINE_VERSION = 'p4';
+export const PIPELINE_VERSION = 'p5';
 
 export interface RunOptions {
   jurisdiction: string;
@@ -93,9 +94,9 @@ export async function runJurisdiction(o: RunOptions): Promise<RunSummary> {
           bill.votes.map((v) => ({ externalId: v.memberExternalId, name: v.memberName })),
           false, // active flags are set from the newest roll call below (or from the roster)
         );
-        const { extras, text } = await prepare(bill, o.extract === undefined ? (u) => extractDocument(u) : o.extract, log, o.routinePatterns, o.versionPatterns);
+        const { extras, text, record } = await prepare(bill, o.extract === undefined ? (u) => extractDocument(u) : o.extract, log, o.routinePatterns, o.versionPatterns);
         const billId = await o.store.upsertBill(o.jurisdiction, bill, l.hash, extras);
-        if (text) await o.store.saveBillText(billId, text.text, text.source);
+        if (text || record) await o.store.saveBillText(billId, text?.text ?? '', text?.source ?? null, record);
         await o.store.replaceVotes(
           billId,
           bill.votes.flatMap((v) => {
@@ -160,7 +161,7 @@ export async function prepare(
   log: (m: string) => void,
   routinePatterns: RegExp[] = [],
   versionPatterns: VersionPattern[] = [],
-): Promise<{ extras: BillExtras; text: { text: string; source: string } | null }> {
+): Promise<{ extras: BillExtras; text: { text: string; source: string } | null; record: { text: string; source: string } | null }> {
   let officialSummary = bill.officialSummary ?? null;
   const tryExtract = async (url: string) => {
     if (!extract) return null;
@@ -186,6 +187,13 @@ export async function prepare(
     }
   }
 
+  // The hearing record (committee report): kept separately, and only the parts that say who stood where.
+  let record: { text: string; source: string } | null = null;
+  if (bill.recordDoc) {
+    const doc = await tryExtract(bill.recordDoc.url);
+    if (doc && doc.text.length >= 400) record = { text: recordExcerpt(doc.text), source: bill.recordDoc.url };
+  }
+
   const ruleSubjects = tagByRules({
     committees: bill.committees ?? [],
     title: bill.title,
@@ -194,7 +202,7 @@ export async function prepare(
   });
   const routineRule = isRoutine(`${bill.title} ${bill.officialTitle}`, routinePatterns);
   const { familyKey, versionRank } = familyOf(bill.title, versionPatterns);
-  return { extras: { ruleSubjects, officialSummary, routineRule, familyKey, versionRank }, text };
+  return { extras: { ruleSubjects, officialSummary, routineRule, familyKey, versionRank }, text, record };
 }
 
 /** Assign district / at-large seats to the current members. Failures here never fail the run. */

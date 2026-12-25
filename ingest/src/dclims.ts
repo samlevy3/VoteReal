@@ -223,6 +223,8 @@ export function dcLimsAdapter(
         committees: [...new Set(committees)],
         officialSummary: summary ? { text: summary, label: 'Council bill summary', url: sourceUrl } : null,
         textDocs: dedupe([...textDocs, ...reports]).slice(0, 3),
+        // The latest committee report holds the hearing record (who testified for and against).
+        recordDoc: reports.length ? reports[reports.length - 1]! : null,
       } satisfies NormalizedBill;
     },
   };

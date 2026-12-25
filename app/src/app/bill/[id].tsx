@@ -62,7 +62,7 @@ export default function BillScreen() {
 
   return (
     <Screen edges={['left', 'right']} refreshControl={<RefreshControl refreshing={detail.refreshing} onRefresh={detail.reload} />}>
-      <BillCard bill={bill} revealOutcome={canSeeResult} />
+      <BillCard bill={bill} revealOutcome={canSeeResult} detailed />
 
       <SectionLabel>Your vote</SectionLabel>
       {myVote === null ? (

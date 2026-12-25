@@ -2,7 +2,7 @@ import type { ImpactBill, ImpactNoticeStore } from './impact-notices.ts';
 import type { ImpactId, SubtopicId } from './taxonomy.ts';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { DistrictRow, MemberLite, SeatUpdate } from './districts.ts';
-import type { AiSummary, EnrichCandidate, EnrichStore, PendingBatch } from './enrich.ts';
+import type { AiResult, EnrichCandidate, EnrichStore, PendingBatch } from './enrich.ts';
 import type { SubjectId } from './subjects.ts';
 import type { AgendaEntry, CouncilVote, NormalizedBill, NormalizedMember } from './types.ts';
 
@@ -60,7 +60,8 @@ export interface Store {
   /** Roster-less sources: mark exactly these members active (the latest roll call), others inactive. */
   setActiveMembers(jurisdiction: string, externalIds: string[]): Promise<void>;
   upsertBill(jurisdiction: string, bill: NormalizedBill, hash: string, extras?: BillExtras): Promise<string>;
-  saveBillText(billId: string, text: string, source: string): Promise<void>;
+  /** Bill text for the AI step, plus the hearing record (committee report) when there is one. */
+  saveBillText(billId: string, text: string, source: string | null, record?: { text: string; source: string } | null): Promise<void>;
   replaceVotes(billId: string, votes: { memberId: string; vote: CouncilVote }[]): Promise<void>;
   pendingNotices(jurisdiction: string, kind: 'new' | 'decided'): Promise<PendingNotice[]>;
   markNotified(billIds: string[], kind: 'new' | 'decided'): Promise<void>;
@@ -226,9 +227,16 @@ export class SupabaseStore implements Store, EnrichStore, ImpactNoticeStore {
     return (data as unknown as { id: string }).id;
   }
 
-  async saveBillText(billId: string, text: string, source: string) {
+  async saveBillText(billId: string, text: string, source: string | null, record?: { text: string; source: string } | null) {
     check(
-      await this.db.from('bill_texts').upsert({ bill_id: billId, text, source, updated_at: new Date().toISOString() }),
+      await this.db.from('bill_texts').upsert({
+        bill_id: billId,
+        text,
+        source,
+        record_text: record?.text ?? null,
+        record_source: record?.source ?? null,
+        updated_at: new Date().toISOString(),
+      }),
       'saveBillText',
     );
   }
@@ -259,7 +267,7 @@ export class SupabaseStore implements Store, EnrichStore, ImpactNoticeStore {
       const rows = check(
         await this.db
           .from('bills')
-          .select('id, jurisdiction_id, file_number, bill_type, title, official_title, committees, official_summary, ai_input_hash, bill_texts(text)')
+          .select('id, jurisdiction_id, file_number, bill_type, title, official_title, committees, official_summary, ai_input_hash, bill_texts(text, record_text)')
           .eq('withdrawn', false)
           .order('id')
           .range(from, from + 499),
@@ -278,7 +286,8 @@ export class SupabaseStore implements Store, EnrichStore, ImpactNoticeStore {
           officialTitle: r.official_title,
           committees: r.committees ?? [],
           officialSummary: r.official_summary,
-          text: bt?.text ?? null,
+          text: bt?.text || null,
+          recordText: bt?.record_text ?? null,
           aiInputHash: r.ai_input_hash,
         });
       }
@@ -287,7 +296,16 @@ export class SupabaseStore implements Store, EnrichStore, ImpactNoticeStore {
     return out;
   }
 
-  async saveAi(billId: string, r: { summary: AiSummary | null; subjects: SubjectId[]; subtopics: SubtopicId[]; impacts: ImpactId[]; routine: boolean | null; model: string; inputHash: string }) {
+  async recordTexts(billIds: string[]) {
+    const out = new Map<string, string>();
+    for (const part of chunks(billIds, 200)) {
+      const rows = check(await this.db.from('bill_texts').select('bill_id, record_text').in('bill_id', part).not('record_text', 'is', null), 'recordTexts');
+      for (const r of rows) out.set(r.bill_id, r.record_text);
+    }
+    return out;
+  }
+
+  async saveAi(billId: string, r: AiResult & { model: string; inputHash: string }) {
     check(
       await this.db
         .from('bills')
@@ -295,6 +313,8 @@ export class SupabaseStore implements Store, EnrichStore, ImpactNoticeStore {
           ai_summary: r.summary,
           ai_subjects: r.subjects,
           ai_hidden: false, // a new summary starts fresh; reports were about the old one
+          ai_record: r.record,
+          ai_tradeoffs: r.tradeoffs,
           subtopics: r.subtopics,
           impacts: r.impacts,
           ai_routine: r.routine,

@@ -209,4 +209,20 @@ describe('engagement features in the pipeline', () => {
     await runJurisdiction({ jurisdiction: 'dc', cityName: 'DC', memberNoun: 'councilmember', adapter: moved, store, now: NOW, notify: true, push, log: quiet, extract: null });
     expect(push).toHaveBeenCalledTimes(1);
   });
+
+  it('saves the hearing record excerpt next to the bill text', async () => {
+    const store = new MemoryStore();
+    const report = 'Cover page. SUMMARY OF TESTIMONY ' + 'The DC Tenants Union testified in support of the bill. '.repeat(20) + 'IMPACT ON EXISTING LAW Amends the code.';
+    const b = bill('7', {
+      textDocs: [{ label: 'Introduced', url: 'https://x/text.pdf' }],
+      recordDoc: { label: 'Committee report', url: 'https://x/report.pdf' },
+    });
+    const extract = async (url: string) => ({ text: url.endsWith('report.pdf') ? report : 'Bill text. '.repeat(60), pages: 1 });
+    await runJurisdiction({ jurisdiction: 'dc', cityName: 'DC', adapter: adapter({ '7': b }, { '7': 'a' }), store, now: NOW, notify: false, log: quiet, extract });
+    const saved = [...store.texts.values()][0]!;
+    expect(saved.record?.source).toBe('https://x/report.pdf');
+    expect(saved.record?.text.startsWith('SUMMARY OF TESTIMONY')).toBe(true);
+    expect(saved.record?.text).not.toContain('Amends the code');
+    expect(saved.text.startsWith('Bill text.')).toBe(true);
+  });
 });

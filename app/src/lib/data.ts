@@ -7,7 +7,7 @@ import type { Alignment, Bill, Community, CouncilVoteRow, District, ImpactArea, 
 const BILL_COLUMNS =
   'id, jurisdiction_id, file_number, title, official_title, bill_type, status, introduced_on, decided_on, outcome, source_url, documents, sponsors, ' +
   'subjects, official_summary, official_summary_label, official_summary_url, ai_summary, ' +
-  'contested, yes_count, no_count, routine, next_vote_on, next_vote_label, family_key, version_rank, impacts, subtopics, ai_hidden';
+  'contested, yes_count, no_count, routine, next_vote_on, next_vote_label, family_key, version_rank, impacts, subtopics, ai_hidden, ai_record, ai_tradeoffs';
 
 function unwrap<T>({ data, error }: { data: unknown; error: { message: string } | null }): T {
   if (error) throw new Error(error.message);

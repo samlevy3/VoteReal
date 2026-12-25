@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  buildRequest, hasEnoughText, inputHash, parseAiOutput, runEnrichment,
+  buildRequest, hasEnoughText, inputFor, inputHash, parseAiOutput, parseRecord, parseTradeoffs, runEnrichment,
   type BatchClient, type EnrichCandidate, type EnrichStore, type PendingBatch,
 } from '../src/enrich.ts';
 
@@ -8,7 +8,7 @@ const cand = (id: string, over: Partial<EnrichCandidate> = {}): EnrichCandidate 
   id, jurisdictionName: 'Washington, DC', bodyName: 'Council of the District of Columbia', fileNumber: `B26-${id}`,
   billType: 'Permanent Bill', title: `Bill ${id} Act`, officialTitle: `Bill ${id} Act`, committees: ['Housing'],
   officialSummary: 'As introduced, this bill would require landlords to give tenants 90 days notice before a rent increase above 5 percent.',
-  text: null, aiInputHash: null, ...over,
+  text: null, recordText: null, aiInputHash: null, ...over,
 });
 
 const toolUse = (input: Record<string, unknown>) => [{ type: 'tool_use', name: 'record_bill_summary', input }];
@@ -31,7 +31,7 @@ describe('AI output parsing', () => {
   });
 
   it('drops the summary when the model reports low confidence but keeps tags', () => {
-    expect(parseAiOutput(toolUse({ ...good, confidence: 'low' }))).toEqual({ summary: null, subjects: ['housing'], subtopics: [], impacts: [], routine: false });
+    expect(parseAiOutput(toolUse({ ...good, confidence: 'low' }))).toEqual({ summary: null, subjects: ['housing'], subtopics: [], impacts: [], routine: false, tradeoffs: null, record: null });
   });
 
   it('keeps subtopics only under chosen subjects, and only known impacts', () => {
@@ -86,6 +86,9 @@ class FakeStore implements EnrichStore {
   async recordBatch(id: string, billIds: string[], inputHashes: string[]) { this.batches.push({ id, billIds, inputHashes, status: 'submitted' }); }
   async finishBatch(id: string, status: string) { this.batches.find((b) => b.id === id)!.status = status; }
   async enrichCandidates() { return this.cands; }
+  async recordTexts(ids: string[]) {
+    return new Map(this.cands.filter((c) => ids.includes(c.id) && c.recordText).map((c) => [c.id, c.recordText!]));
+  }
   async saveAi(id: string, r: { inputHash: string }) {
     this.saved.set(id, r);
     const c = this.cands.find((x) => x.id === id);
@@ -142,3 +145,64 @@ describe('runEnrichment', () => {
     expect((await runEnrichment({ store, client, waitMs: 0, log: () => {} })).submitted).toBe(0);
   });
 });
+
+describe('for and against', () => {
+  const report =
+    'POSITION OF THE EXECUTIVE The Department of Housing and Community Development testified in support. ' +
+    'SUMMARY OF TESTIMONY The DC Tenants Union supported the bill. The Apartment and Office Building Association of Metropolitan Washington opposed it.';
+
+  it('keeps tradeoffs balanced by trimming the longer side', () => {
+    expect(parseTradeoffs({ does: ['A', 'B', 'C'], costs: ['X', 'Y'] })).toEqual({ does: ['A', 'B'], costs: ['X', 'Y'] });
+    expect(parseTradeoffs({ does: ['A'], costs: [] })).toBeNull();
+    expect(parseTradeoffs(undefined)).toBeNull();
+  });
+
+  it('drops anyone the report does not name, and duplicates', () => {
+    const r = parseRecord(
+      {
+        executive: { stance: 'support', summary: 'The housing department supported the bill.' },
+        support: [
+          { who: 'DC Tenants Union', reason: 'Protects renters from sudden increases.' },
+          { who: 'Greater Washington Housing Coalition', reason: 'Made up.' },
+          { who: 'dc tenants union', reason: 'Duplicate.' },
+        ],
+        oppose: [{ who: 'Apartment and Office Building Association of Metropolitan Washington', reason: 'Raises costs for owners.' }],
+        mixed: [],
+      },
+      report,
+    );
+    expect(r?.support.map((p) => p.who)).toEqual(['DC Tenants Union']);
+    expect(r?.oppose).toHaveLength(1);
+    expect(r?.executive).toEqual({ stance: 'support', summary: 'The housing department supported the bill.' });
+  });
+
+  it('returns no record when nothing usable remains or no report was given', () => {
+    expect(parseRecord({ executive: { stance: 'not_stated' }, support: [{ who: 'Invented Group', reason: 'x' }], oppose: [], mixed: [] }, report)).toBeNull();
+    const content = [{ type: 'tool_use', name: 'record_bill_summary', input: { ...goodInput(), record: { executive: { stance: 'support' }, support: [], oppose: [], mixed: [] } } }];
+    expect(parseAiOutput(content, null)?.record).toBeNull();
+    expect(parseAiOutput(content, report)?.record?.executive.stance).toBe('support');
+  });
+
+  it('sends the hearing record to the model and re-summarizes when it changes', () => {
+    const base = cand('9', { text: 'Bill text. '.repeat(50) });
+    const withRecord = { ...base, recordText: report };
+    expect(inputFor(withRecord)).toContain('Committee report excerpt (the official hearing record):');
+    expect(inputHash(withRecord)).not.toBe(inputHash(base));
+  });
+});
+
+function goodInput() {
+  return {
+    one_liner: 'Requires notice before rent increases.',
+    bullets: ['Landlords must give 90 days notice.'],
+    who_it_affects: 'Tenants and landlords.',
+    yes_means: 'Notice becomes required.',
+    no_means: 'Current notice rules stay.',
+    subjects: ['housing'],
+    subtopics: ['rent_tenants'],
+    impacts: ['renters'],
+    routine: false,
+    tradeoffs: { does: ['Gives renters more warning.'], costs: ['Adds a step for landlords.'] },
+    confidence: 'high',
+  };
+}

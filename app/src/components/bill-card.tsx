@@ -5,6 +5,7 @@ import { Spacing } from '@/constants/theme';
 import type { Bill } from '@/lib/types';
 
 import { BillSummary } from './bill-summary';
+import { ForAgainst } from './for-against';
 import { ExternalLink } from './external-link';
 import { BillTags } from './subject-filter';
 import { ThemedText } from './themed-text';
@@ -29,7 +30,7 @@ export function OutcomePill({ bill }: { bill: Bill }) {
  * The official record of a bill. We show the source's own words (no AI summary)
  * and always link to the official page.
  */
-export function BillCard({ bill, revealOutcome = false }: { bill: Bill; revealOutcome?: boolean }) {
+export function BillCard({ bill, revealOutcome = false, detailed = false }: { bill: Bill; revealOutcome?: boolean; detailed?: boolean }) {
   const [expanded, setExpanded] = useState(false);
   const showToggle = bill.official_title.trim() !== bill.title.trim();
   const dateLine = bill.introduced_on ? `Introduced ${formatDate(bill.introduced_on)}` : null;
@@ -54,6 +55,7 @@ export function BillCard({ bill, revealOutcome = false }: { bill: Bill; revealOu
       </View>
 
       <BillSummary bill={bill} />
+      <ForAgainst bill={bill} defaultOpen={detailed} />
 
       {showToggle ? (
         <View style={{ gap: Spacing.one }}>

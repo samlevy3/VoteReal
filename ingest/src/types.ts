@@ -34,6 +34,8 @@ export interface NormalizedBill {
   summaryDoc?: { label: string; url: string } | null;
   /** Bill text documents, best first (latest version first). Used as AI input. */
   textDocs?: { label: string; url: string }[];
+  /** Official record of public input (DC: the committee report, with hearing testimony and the Mayor's position). */
+  recordDoc?: { label: string; url: string } | null;
   /** Where the bill stands relative to its next full-body vote (e.g. passed first reading). */
   nextVote?: { date: string | null; label: string } | null;
 }
