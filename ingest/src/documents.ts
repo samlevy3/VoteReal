@@ -1,6 +1,11 @@
 // Downloads an official document (PDF or DOCX) and extracts plain text, with size limits.
 import type { Fetch } from './http.ts';
-import { LEGISTAR_USER_AGENT } from './legistar.ts';
+
+/**
+ * The User-Agent Granicus requires on every Legistar Web API request since December 2026
+ * (from the NYC Council's API key email). Any other name gets a 403.
+ */
+export const LEGISTAR_USER_AGENT = 'GovMeetingsLegistarAPI';
 
 const MAX_BYTES = 12 * 1024 * 1024; // skip huge scans and hearing records
 const MAX_PAGES = 40;

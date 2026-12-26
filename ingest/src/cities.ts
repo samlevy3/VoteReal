@@ -26,6 +26,8 @@ export interface City {
   /** 'legistar' | 'dc_lims' | ... informational. */
   source: string;
   adapter: () => SourceAdapter;
+  /** Why the daily run skips this city for now. The source check can still be run on it by name. */
+  paused?: string;
   /** Env vars this city needs; the city is skipped (with a warning) if any are missing. */
   requires?: string[];
   /** Council district boundaries (omit for a body elected entirely citywide). */
@@ -66,9 +68,13 @@ export const CITIES: City[] = [
           typeLabels: { 'Council Bill (CB)': 'Council Bill', 'Ordinance (Ord)': 'Council Bill', 'Resolution (Res)': 'Resolution' },
           summaryDocPattern: /summary (and|&) fiscal note/i,
           summaryLabel: 'Council staff summary',
-          textDocPattern: /^(cb|res|ord)\b|ordinance|resolution|legislation/i,
+          textInApi: true,
+          // Attachments named like this are exhibits and memos, not the bill.
+          textDocPattern: /^$/,
         },
       ),
+    // The weekly bill-paying ordinance.
+    routinePatterns: [/appropriating money to pay certain (audited )?claims/i],
     districts: {
       url: arcgisGeoJson(
         'https://services.arcgis.com/ZOyb2t4B0UYuYNYH/arcgis/rest/services/Seattle_City_Council_Districts_including_Water/FeatureServer/1',
@@ -114,6 +120,7 @@ export const CITIES: City[] = [
   },
   {
     id: 'sf',
+    paused: "San Francisco's Legistar API answers but has no current bills (checked 2026-12-26); it needs another source",
     name: 'San Francisco',
     timeZone: 'America/Los_Angeles',
     bodyName: 'Board of Supervisors',

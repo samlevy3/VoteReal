@@ -1,14 +1,11 @@
 // Granicus Legistar Web API adapter (Seattle, San Francisco, and most US cities).
 // Docs: https://webapi.legistar.com/Help  · Examples: https://webapi.legistar.com/Home/Examples
 import { Http } from './http.ts';
+import { clean, LEGISTAR_USER_AGENT } from './documents.ts';
 import { isCeremonial, normalizeVote, shortTitle, toDate } from './normalize.ts';
 import type { AgendaEntry, BillListing, NormalizedBill, NormalizedMember, SourceAdapter } from './types.ts';
 
-/**
- * The User-Agent Granicus requires on every Legistar Web API request since December 2026
- * (from the NYC Council's API key email). Any other name gets a 403.
- */
-export const LEGISTAR_USER_AGENT = 'GovMeetingsLegistarAPI';
+export { LEGISTAR_USER_AGENT };
 
 export interface LegistarConfig {
   /** Subdomain of <client>.legistar.com, e.g. 'seattle', 'sfgov'. */
@@ -33,6 +30,8 @@ export interface LegistarConfig {
   summaryDocPattern?: RegExp;
   /** Label to show for that summary. */
   summaryLabel?: string;
+  /** The bill text is in the API's own text records, not an attachment. */
+  textInApi?: boolean;
   /** Attachment names that hold the bill text itself. */
   textDocPattern?: RegExp;
 }
@@ -49,6 +48,7 @@ interface Matter {
   MatterIntroDate: string | null;
   MatterLastModifiedUtc: string;
   MatterBodyName?: string | null;
+  MatterVersion?: string | null;
 }
 interface MatterHistory {
   MatterHistoryId: number;
@@ -220,8 +220,17 @@ export function legistarAdapter(cfg: LegistarConfig, http = new Http({ userAgent
       ].filter((c) => c && !c.toLowerCase().includes(body) && !NOT_COMMITTEE.test(c));
       const summaryAttachment = cfg.summaryDocPattern ? visible.findLast((a) => cfg.summaryDocPattern!.test(a.MatterAttachmentName)) : undefined;
       const textAttachments = visible.filter((a) => (cfg.textDocPattern ?? /ordinance|resolution|legislation|bill text/i).test(a.MatterAttachmentName));
+      // Some cities (Seattle) keep the text in the API instead of attaching it. Versions are listed oldest first.
+      let fullText: string | null = null;
+      if (cfg.textInApi && !(status && DEAD_STATUS.test(status))) {
+        const versions = (await get<{ Key: string; Value: string }[]>(`/matters/${externalId}/versions`)) ?? [];
+        const latest = versions.find((v) => v.Value === m.MatterVersion) ?? versions.at(-1);
+        const t = latest ? await get<{ MatterTextPlain: string | null }>(`/matters/${externalId}/texts/${latest.Key}`) : null;
+        fullText = t?.MatterTextPlain ? clean(t.MatterTextPlain) : null;
+      }
       return {
         externalId: String(m.MatterId),
+        fullText,
         fileNumber: m.MatterFile ?? String(m.MatterId),
         // Some cities put the file number in the name field.
         title: shortTitle(m.MatterName?.trim() === m.MatterFile?.trim() ? null : m.MatterName, official),

@@ -190,6 +190,8 @@ export async function prepare(
     }
   }
 
+  if (!text && bill.fullText && bill.fullText.length >= 400) text = { text: bill.fullText.slice(0, 60_000), source: bill.sourceUrl };
+
   // The hearing record (committee report): kept separately, and only the parts that say who stood where.
   let record: { text: string; source: string } | null = null;
   if (bill.recordDoc) {

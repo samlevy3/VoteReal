@@ -48,6 +48,10 @@ let failures = 0;
 let succeeded = 0;
 const blocked: string[] = [];
 for (const city of CITIES.filter((c) => wanted.length === 0 || wanted.includes(c.id))) {
+  if (city.paused) {
+    console.log(`[${city.id}] paused: ${city.paused}`);
+    continue;
+  }
   const missing = (city.requires ?? []).filter((v) => !process.env[v]);
   if (missing.length) {
     console.warn(`[${city.id}] skipped: missing ${missing.join(', ')}`);
