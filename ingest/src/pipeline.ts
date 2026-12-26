@@ -66,6 +66,7 @@ export async function runJurisdiction(o: RunOptions): Promise<RunSummary> {
     // After a pipeline change, look back over the whole backfill window so every bill is re-processed.
     const outdated = [...stored.values()].some((b) => !b.hash?.startsWith(`${PIPELINE_VERSION}|`));
     const backfillFrom = new Date(now.getTime() - (o.backfillDays ?? 120) * DAY);
+    const longAgo = new Date(now.getTime() - 365 * DAY).toISOString().slice(0, 10);
     // Overlap by a day so nothing slips between runs.
     const since = last && !outdated ? new Date(last.getTime() - DAY) : backfillFrom;
     log(`fetching changes since ${since.toISOString().slice(0, 10)}${outdated ? ' (pipeline updated: full refresh)' : ''}`);
@@ -92,6 +93,8 @@ export async function runJurisdiction(o: RunOptions): Promise<RunSummary> {
         if (!bill) continue;
         // Don't add bills that died before we ever saw them.
         if (bill.dead && !stored.has(l.externalId)) continue;
+        // Cities still edit records of bills decided long ago, often by a different council. Don't add those.
+        if (bill.decidedOn && bill.decidedOn < longAgo && !stored.has(l.externalId)) continue;
         const memberIds = await o.store.ensureMembers(
           o.jurisdiction,
           bill.votes.map((v) => ({ externalId: v.memberExternalId, name: v.memberName })),

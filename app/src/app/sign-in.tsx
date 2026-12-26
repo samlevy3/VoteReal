@@ -83,7 +83,7 @@ export default function SignIn() {
           </ThemedText>
           <ThemedText style={{ fontSize: 19, lineHeight: 27, color: theme.brandText }}>
             Vote on the same bills as your city council, then see who votes like you.
-            {jurisdictions.length ? ` Now in ${jurisdictions.map((j) => j.name).join(', ')}.` : ''}
+            {jurisdictions.length ? ` Now in ${jurisdictions.map((j) => j.name).join(', ').replace(/, ([^,]+)$/, jurisdictions.length > 1 ? ' and $1' : ', $1')}.` : ''}
           </ThemedText>
         </View>
         <View style={[styles.sheet, { backgroundColor: theme.background }]}>

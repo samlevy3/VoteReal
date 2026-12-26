@@ -49,6 +49,13 @@ describe('pipeline', () => {
     expect(store.bills.has('sf:6')).toBe(false);
   });
 
+  it('does not add bills decided over a year ago', async () => {
+    const store = new MemoryStore();
+    const a = adapter({ '7': bill('7', { outcome: 'passed', decidedOn: '2002-11-07' }), '8': bill('8', { outcome: 'passed', decidedOn: '2026-02-01' }) }, { '7': 'a', '8': 'a' });
+    await runJurisdiction({ jurisdiction: 'nyc', cityName: 'NYC', adapter: a, store, now: NOW, notify: false, log: quiet, extract: null });
+    expect([...store.bills.keys()]).toEqual(['nyc:8']);
+  });
+
   it('derives the current members from the newest roll call when the source has no roster (DC)', async () => {
     const store = new MemoryStore();
     const v = (id: string, name: string) => ({ memberExternalId: id, memberName: name, vote: 'yes' as const });
