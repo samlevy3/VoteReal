@@ -39,7 +39,7 @@ jobs:
             [[ "$c" =~ ^[a-z]+$ ]] || { echo "bad city: $c"; exit 2; }
             args+=("$c")
           done
-          npm run dry-run -- "${args[@]}" --days=30 --limit=15
+          npm run dry-run -- "${args[@]}" --days=30 --limit=25
       - name: Raw Legistar labels
         if: ${{ always() && inputs.cities != '' }}
         env:

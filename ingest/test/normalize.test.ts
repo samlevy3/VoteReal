@@ -36,3 +36,9 @@ describe('normalize', () => {
     expect(isCeremonial('Ordinance amending the Planning Code to allow housing')).toBe(false);
   });
 });
+
+describe('New York vote labels', () => {
+  it('maps them to ours', () => {
+    expect(['Affirmative', 'Negative', 'Medical', 'Absent', 'Abstain'].map(normalizeVote)).toEqual(['yes', 'no', 'excused', 'absent', 'abstain']);
+  });
+});

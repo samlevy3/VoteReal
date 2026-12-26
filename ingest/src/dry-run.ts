@@ -1,6 +1,8 @@
 // Read-only check against the live sources: fetches bills and roll calls, writes nothing.
 // Usage: npm run dry-run -- [city ...] [--days=30] [--limit=15]
 import { CITIES } from './cities.ts';
+import { extractDocument } from './documents.ts';
+import { prepare } from './pipeline.ts';
 import { assignSeats, fetchDistricts } from './districts.ts';
 import { Http, SourceBlockedError } from './http.ts';
 
@@ -51,6 +53,7 @@ for (const city of CITIES.filter((c) => wanted.length === 0 || wanted.includes(c
     const listings = await adapter.listBills(since);
     console.log(`listed ${listings.length} bills changed in the last ${days} days; fetching ${Math.min(limit, listings.length)}`);
 
+    let docs = 0;
     let decided = 0, upcoming = 0, dead = 0, withVotes = 0, unmatchedVoters = 0;
     const voteValues = new Map<string, number>();
     const rosterIds = new Set(roster?.map((m) => m.externalId) ?? []);
@@ -59,6 +62,11 @@ for (const city of CITIES.filter((c) => wanted.length === 0 || wanted.includes(c
       if (!b) {
         console.log(`  ${l.externalId}: not found`);
         continue;
+      }
+      if (docs < 3 && (b.summaryDoc || b.textDocs?.length)) {
+        docs++;
+        const { extras, text } = await prepare(b, (u, o) => extractDocument(u, o), (m) => console.log(m), city.routinePatterns, city.versionPatterns);
+        console.log(`    documents: summary ${extras.officialSummary?.text.length ?? 0} chars, bill text ${text?.text.length ?? 0} chars; page ${b.sourceUrl}`);
       }
       if (b.nextVote) console.log(`    next vote: ${b.nextVote.label}`);
       if (b.dead) dead++;

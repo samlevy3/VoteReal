@@ -152,3 +152,29 @@ describe('Legistar requests', () => {
     expect(sent).toBe('GovMeetingsLegistarAPI');
   });
 });
+
+describe('what live Seattle and New York data taught us', () => {
+  const act = (name: string, passed = 1) => [{ MatterHistoryId: 9, MatterHistoryActionDate: '2026-12-15T00:00:00', MatterHistoryActionName: name, MatterHistoryActionBodyName: 'City Council', MatterHistoryPassedFlag: passed, MatterHistoryRollCallFlag: 0 }];
+  it('counts passage as amended as final, but not an amendment', () => {
+    for (const n of ['passed as amended', 'adopted as amended', 'Approved by Council', 'Approved, by Council']) expect(pickFinalAction(act(n), 'City Council')).not.toBeNull();
+    for (const n of ['amended', 'amendment adopted', 'Disapproved by Council']) expect(pickFinalAction(act(n), 'City Council')).toBeNull();
+  });
+
+  it('skips unheard bills and single-lot items, and people who do not vote', async () => {
+    const m = (MatterId: number, MatterStatusName: string, MatterName: string) => ({ ...matter, MatterId, MatterStatusName, MatterName });
+    const a = legistarAdapter(
+      { ...seattle, skipStatuses: /^committee$/i, skipTitles: /^(LU|M) \d+\b/, nonVotingTitles: /public advocate/i },
+      http([
+        ['/matters', [m(1, 'Committee', 'A'), m(2, 'Laid Over in Committee', 'B'), m(3, 'Adopted', 'LU 169 - Block 1, Lot 2')]],
+        ['/bodies', [{ BodyId: 1, BodyName: 'City Council' }]],
+        ['/officerecords', [
+          { OfficeRecordPersonId: 1, OfficeRecordFullName: 'Ann  Lee ', OfficeRecordTitle: 'Mayor' },
+          { OfficeRecordPersonId: 2, OfficeRecordFullName: 'Bo Ray', OfficeRecordTitle: 'Public Advocate' },
+        ]],
+        [/persons/, null],
+      ]),
+    );
+    expect((await a.listBills(new Date())).map((b) => b.externalId)).toEqual(['2']);
+    expect((await a.members())?.map((x) => [x.name, x.title])).toEqual([['Ann Lee', null]]);
+  });
+});

@@ -23,6 +23,8 @@ export interface LegistarConfig {
   token?: string;
   /** Undecided bills with these statuses are skipped (e.g. filed but never heard), for councils that file thousands. */
   skipStatuses?: RegExp;
+  /** Titles to leave out: items residents can't judge from a listing (e.g. single-lot land use actions). */
+  skipTitles?: RegExp;
   /** People listed on the body who don't vote on bills (e.g. a public advocate), by title. */
   nonVotingTitles?: RegExp;
   /** Public page for a bill, when the usual LegislationDetail link doesn't work for this city. */
@@ -101,8 +103,9 @@ const NOT_COMMITTEE = /mayor|clerk|executive|attorney|department|office of/i;
 const FINAL_ACTION = /pass|adopt|approv|fail|defeat|reject|denied/i;
 // "Passed as amended" is a final vote; a vote on an amendment isn't.
 const AS_AMENDED = /\b(pass|adopt|approv)\w* as amended\b/i;
-const NOT_FINAL = /first reading|amend|continu|refer|reconsider|table|substitut|veto/i;
-const DEAD_STATUS = /did not pass|withdrawn|filed|tabled|killed|died|vetoed|expired/i;
+// "Disapproved" passes with yes votes meaning no, so it can't be compared with a resident's vote.
+const NOT_FINAL = /disapprov|first reading|amend|continu|refer|reconsider|table|substitut|veto/i;
+const DEAD_STATUS = /did not pass|disapproved|retired|withdrawn|filed|tabled|killed|died|vetoed|expired/i;
 const PAGE = 1000;
 
 export function legistarAdapter(cfg: LegistarConfig, http = new Http({ userAgent: LEGISTAR_USER_AGENT })): SourceAdapter {
@@ -164,6 +167,7 @@ export function legistarAdapter(cfg: LegistarConfig, http = new Http({ userAgent
           })) ?? [];
         for (const m of page) {
           if (cfg.skipStatuses?.test(m.MatterStatusName ?? '')) continue;
+          if (cfg.skipTitles?.test(m.MatterName ?? m.MatterTitle ?? '')) continue;
           if (isCeremonial(`${m.MatterName ?? ''} ${m.MatterTitle ?? ''}`)) continue;
           out.push({ externalId: String(m.MatterId), hash: `${m.MatterLastModifiedUtc}|${m.MatterStatusName ?? ''}` });
         }

@@ -39,6 +39,12 @@ export interface City {
 const arcgisGeoJson = (layerUrl: string, outFields: string) =>
   `${layerUrl}/query?where=1%3D1&outFields=${encodeURIComponent(outFields)}&outSR=4326&f=geojson&geometryPrecision=5`;
 
+/** "Int 0943-2026" -> intro.nyc/0943-2026, "Res 0735-2026" -> intro.nyc/res-0735-2026. */
+export const nycBillUrl = (file: string) => {
+  const m = /^(Int|Res) (\d+-\d{4})/.exec(file);
+  return m ? `https://intro.nyc/${m[1] === 'Res' ? 'res-' : ''}${m[2]}` : 'https://legistar.council.nyc.gov/Legislation.aspx';
+};
+
 export const CITIES: City[] = [
   {
     id: 'seattle',
@@ -158,10 +164,14 @@ export const CITIES: City[] = [
           typeLabels: { Introduction: 'Bill' },
           summaryDocPattern: /^summary of (proposed )?(int|res)/i,
           summaryLabel: 'Council staff summary',
+          // New York's public site uses different ids from its API; intro.nyc forwards to the official page.
+          billUrl: nycBillUrl,
           textDocPattern: /^(proposed )?(int|res)\b(?!.*fiscal)/i,
           // The Public Advocate sits with the council but doesn't vote on bills.
           nonVotingTitles: /public advocate/i,
           // Members file well over a thousand bills a year. 'Committee' means referred and never heard.
+          // "LU 169 - ... Block 2785, Lot 20" and "M 110 - <nominee>": single-lot land use items and appointments.
+          skipTitles: /^(LU|M) \d+\b/,
           skipStatuses: /^(committee|introduced)$/i,
         },
       ),
