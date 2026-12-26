@@ -2,7 +2,7 @@ name: Ingest bills
 
 on:
   schedule:
-    # Twice a day: ~7:43am and ~6:43pm Eastern (after most council meetings end)
+    # Twice a day. Times are UTC: this one is 7:43am in DC (8:43am in summer).
     - cron: '43 12 * * *'
     # 3:43pm in DC (4:43pm in summer). GitHub often starts these hours late, and alerts stop at 10pm.
     - cron: '43 20 * * *'
