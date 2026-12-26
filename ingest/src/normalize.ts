@@ -6,7 +6,7 @@ export function normalizeVote(raw: string | null | undefined): CouncilVote {
   if (/^(yes|yea|aye|in favor|favor|approve|affirmative)/.test(v)) return 'yes';
   if (/^(no|nay|opposed|oppose|against|negative)\b/.test(v)) return 'no';
   if (v.startsWith('absent')) return 'absent';
-  if (v.startsWith('excused')) return 'excused';
+  if (/^(excused|medical|parental|maternity|paternity|bereavement|jury duty)/.test(v)) return 'excused';
   if (/^(abstain|recus)/.test(v)) return 'abstain';
   return 'other';
 }

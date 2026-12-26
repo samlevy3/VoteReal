@@ -1,7 +1,7 @@
 // Read-only check against the live sources: fetches bills and roll calls, writes nothing.
 // Usage: npm run dry-run -- [city ...] [--days=30] [--limit=15]
 import { CITIES } from './cities.ts';
-import { fetchDistricts } from './districts.ts';
+import { assignSeats, fetchDistricts } from './districts.ts';
 import { Http, SourceBlockedError } from './http.ts';
 
 const args = process.argv.slice(2);
@@ -28,11 +28,13 @@ for (const city of CITIES.filter((c) => wanted.length === 0 || wanted.includes(c
     if (city.districts) {
       try {
         const rows = await fetchDistricts(city.districts, new Http());
-        const withRep = rows.filter((r) => r.rep_name).length;
-        const fallback = Object.keys(city.districts.memberDistricts ?? {}).length;
-        console.log(`districts: ${rows.length} loaded (${rows.map((r) => r.name).join(', ')}); ` +
-          `${withRep} name their representative` + (withRep < rows.length && fallback < rows.length - withRep
-            ? `; WARNING: add memberDistricts for the rest in cities.ts` : ''));
+        const members = (roster ?? []).map((m) => ({ id: m.externalId, name: m.name, email: null, phone: null, website: null }));
+        const { updates, unmatchedDistricts } = assignSeats(city.districts, rows, members);
+        const citywide = updates.filter((u) => u.seat === 'at_large').map((u) => members.find((m) => m.id === u.id)!.name);
+        console.log(`districts: ${rows.length} loaded` + (roster
+          ? `; ${rows.length - unmatchedDistricts.length} matched to a member; citywide: ${citywide.join(', ') || 'none'}` +
+            (unmatchedDistricts.length ? `; WARNING no member for ${unmatchedDistricts.join(', ')}` : '')
+          : `; ${rows.filter((r) => r.rep_name).length} name their representative`));
       } catch (e) {
         failures++;
         console.log(`districts FAILED: ${(e as Error).message}`);

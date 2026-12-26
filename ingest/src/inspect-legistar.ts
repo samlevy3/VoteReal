@@ -37,3 +37,22 @@ for (const m of bills) {
   const files = await get(`/matters/${m.MatterId}/attachments`);
   console.log('  attachments:', files.map((a) => a.MatterAttachmentName).slice(0, 12).join(' | '));
 }
+
+// Everything a first load would consider, by type and status, then one example history per status.
+const changed: Row[] = [];
+for (let skip = 0; skip < 10_000; skip += 1000) {
+  const page = await get('/matters', { $filter: `MatterLastModifiedUtc ge ${since(120)}`, $orderby: 'MatterId', $top: '1000', $skip: String(skip) });
+  changed.push(...page);
+  if (page.length < 1000) break;
+}
+console.log('\nfields:', JSON.stringify(changed.at(-1))?.slice(0, 2500));
+const kinds = changed.filter((m) => /introduction$|ordinance|bill|^resolution/i.test(m.MatterTypeName));
+for (const r of kinds) r.kind = `${r.MatterTypeName} / ${r.MatterStatusName}`;
+console.log(`changed in 120 days: ${changed.length}; bills by status ${count(kinds, 'kind')}`);
+for (const kind of new Set(kinds.map((r) => r.kind))) {
+  const some = kinds.filter((r) => r.kind === kind);
+  console.log(`\n## ${kind} (${some.length})`);
+  for (const m of some.slice(-6)) console.log(`  ${m.MatterFile} ${m.MatterIntroDate?.slice(0, 10)} ${String(m.MatterName ?? m.MatterTitle).slice(0, 150)}`);
+  const hist = await get(`/matters/${some.at(-1)!.MatterId}/histories`);
+  for (const h of hist.slice(-8)) console.log(`    ${h.MatterHistoryActionDate?.slice(0, 10)} [${h.MatterHistoryActionBodyName}] ${h.MatterHistoryActionName} passed=${h.MatterHistoryPassedFlag}`);
+}

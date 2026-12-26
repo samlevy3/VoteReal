@@ -55,8 +55,9 @@ export const CITIES: City[] = [
         {
           client: 'seattle',
           bodyName: 'City Council',
-          matterTypes: ['Council Bill (CB)', 'Resolution (Res)'],
-          typeLabels: { 'Council Bill (CB)': 'Council Bill', 'Resolution (Res)': 'Resolution' },
+          // Seattle relabels a council bill as an ordinance once it passes.
+          matterTypes: ['Council Bill (CB)', 'Ordinance (Ord)', 'Resolution (Res)'],
+          typeLabels: { 'Council Bill (CB)': 'Council Bill', 'Ordinance (Ord)': 'Council Bill', 'Resolution (Res)': 'Resolution' },
           summaryDocPattern: /summary (and|&) fiscal note/i,
           summaryLabel: 'Council staff summary',
           textDocPattern: /^(cb|res|ord)\b|ordinance|resolution|legislation/i,
@@ -70,9 +71,12 @@ export const CITIES: City[] = [
       idField: 'C_DISTRICT',
       idPrefix: 'district',
       label: (id) => `District ${id}`,
-      // Seattle's layer has no member names. Fill this in from https://www.seattle.gov/council
-      // (name as Legistar spells it -> district number); the source check warns while it's empty.
-      memberDistricts: {},
+      // Seattle's layer has no member names, so update this when seats change (the source check and
+      // the daily run both warn about districts with no member). Positions 8 and 9 are citywide.
+      memberDistricts: {
+        'Rob Saka': '1', 'Eddie Lin': '2', 'Joy Hollingsworth': '3', 'Maritza Rivera': '4',
+        'Nilu Jenks': '5', 'Dan Strauss': '6', 'Robert Kettle': '7',
+      },
     },
   },
   {
@@ -152,9 +156,13 @@ export const CITIES: City[] = [
           bodyName: 'City Council',
           matterTypes: ['Introduction', 'Resolution'],
           typeLabels: { Introduction: 'Bill' },
-          summaryDocPattern: /^summary of int/i,
+          summaryDocPattern: /^summary of (proposed )?(int|res)/i,
           summaryLabel: 'Council staff summary',
-          textDocPattern: /^(proposed )?(int|res)\b/i,
+          textDocPattern: /^(proposed )?(int|res)\b(?!.*fiscal)/i,
+          // The Public Advocate sits with the council but doesn't vote on bills.
+          nonVotingTitles: /public advocate/i,
+          // Members file well over a thousand bills a year. 'Committee' means referred and never heard.
+          skipStatuses: /^(committee|introduced)$/i,
         },
       ),
     districts: {
@@ -165,7 +173,22 @@ export const CITIES: City[] = [
       idField: 'CounDist',
       idPrefix: 'district',
       label: (id) => `District ${id}`,
-      memberDistricts: {},
+      // From https://council.nyc.gov/districts/ (the map layer has no names). Update when seats change.
+      memberDistricts: {
+        'Christopher Marte': '1', 'Harvey Epstein': '2', 'Carl Wilson': '3', 'Virginia Maloney': '4',
+        'Julie Menin': '5', 'Gale A. Brewer': '6', 'Shaun Abreu': '7', 'Elsie Encarnacion': '8',
+        'Yusef Salaam': '9', 'Carmen De La Rosa': '10', 'Eric Dinowitz': '11', 'Kevin C. Riley': '12',
+        'Shirley Aldebol': '13', 'Pierina Ana Sanchez': '14', 'Oswald Feliz': '15', 'Althea Stevens': '16',
+        'Justin Sanchez': '17', 'Amanda Farías': '18', 'Vickie Paladino': '19', 'Sandra Ung': '20',
+        'Shanel Thomas-Henry': '21', 'Tiffany Cabán': '22', 'Linda Lee': '23', 'James F. Gennaro': '24',
+        'Shekar Krishnan': '25', 'Julie Won': '26', 'Nantasha Williams': '27', 'Ty Hankerson': '28',
+        'Lynn Schulman': '29', 'Phil Wong': '30', 'Selvena N. Brooks-Powers': '31', 'Joann Ariola': '32',
+        'Lincoln Restler': '33', 'Jennifer Gutiérrez': '34', 'Crystal Hudson': '35', 'Chi Ossé': '36',
+        'Sandy Nurse': '37', 'Alexa Avilés': '38', 'Shahana Hanif': '39', 'Rita C. Joseph': '40',
+        'Darlene Mealy': '41', 'Chris Banks': '42', 'Susan Zhuang': '43', 'Simcha Felder': '44',
+        'Farah N. Louis': '45', 'Mercedes Narcisse': '46', 'Kayla Santosuosso': '47', 'Inna Vernikov': '48',
+        'Kamillah M. Hanks': '49', 'David Carr': '50', 'Frank Morano': '51',
+      },
     },
   },
 ];

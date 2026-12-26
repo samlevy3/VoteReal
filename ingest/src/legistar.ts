@@ -21,6 +21,12 @@ export interface LegistarConfig {
   typeLabels?: Record<string, string>;
   /** Optional API token (some Legistar clients require one; Seattle and SF don't). */
   token?: string;
+  /** Undecided bills with these statuses are skipped (e.g. filed but never heard), for councils that file thousands. */
+  skipStatuses?: RegExp;
+  /** People listed on the body who don't vote on bills (e.g. a public advocate), by title. */
+  nonVotingTitles?: RegExp;
+  /** Public page for a bill, when the usual LegislationDetail link doesn't work for this city. */
+  billUrl?: (fileNumber: string) => string;
   /** Attachment name of the city's own plain-language summary (e.g. SF "Legislative Digest"). */
   summaryDocPattern?: RegExp;
   /** Label to show for that summary. */
@@ -93,8 +99,10 @@ interface Person {
 
 const NOT_COMMITTEE = /mayor|clerk|executive|attorney|department|office of/i;
 const FINAL_ACTION = /pass|adopt|approv|fail|defeat|reject|denied/i;
+// "Passed as amended" is a final vote; a vote on an amendment isn't.
+const AS_AMENDED = /\b(pass|adopt|approv)\w* as amended\b/i;
 const NOT_FINAL = /first reading|amend|continu|refer|reconsider|table|substitut|veto/i;
-const DEAD_STATUS = /withdrawn|filed|tabled|killed|died|vetoed|expired/i;
+const DEAD_STATUS = /did not pass|withdrawn|filed|tabled|killed|died|vetoed|expired/i;
 const PAGE = 1000;
 
 export function legistarAdapter(cfg: LegistarConfig, http = new Http({ userAgent: LEGISTAR_USER_AGENT })): SourceAdapter {
@@ -127,11 +135,13 @@ export function legistarAdapter(cfg: LegistarConfig, http = new Http({ userAgent
 
       const out: NormalizedMember[] = [];
       for (const r of byPerson.values()) {
+        if (r.OfficeRecordTitle && cfg.nonVotingTitles?.test(r.OfficeRecordTitle)) continue;
         const p = await get<Person>(`/persons/${r.OfficeRecordPersonId}`);
         out.push({
           externalId: String(r.OfficeRecordPersonId),
-          name: p?.PersonFullName ?? r.OfficeRecordFullName,
-          title: r.OfficeRecordTitle,
+          name: (p?.PersonFullName ?? r.OfficeRecordFullName).replace(/\s+/g, ' ').trim(),
+          // A sitting member can't also be the mayor; Seattle's data has mislabeled one.
+          title: /^mayor$/i.test(r.OfficeRecordTitle ?? '') ? null : r.OfficeRecordTitle,
           email: r.OfficeRecordEmail ?? p?.PersonEmail ?? null,
           website: p?.PersonWWW ?? null,
           active: true,
@@ -153,6 +163,7 @@ export function legistarAdapter(cfg: LegistarConfig, http = new Http({ userAgent
             $skip: String(skip),
           })) ?? [];
         for (const m of page) {
+          if (cfg.skipStatuses?.test(m.MatterStatusName ?? '')) continue;
           if (isCeremonial(`${m.MatterName ?? ''} ${m.MatterTitle ?? ''}`)) continue;
           out.push({ externalId: String(m.MatterId), hash: `${m.MatterLastModifiedUtc}|${m.MatterStatusName ?? ''}` });
         }
@@ -203,19 +214,20 @@ export function legistarAdapter(cfg: LegistarConfig, http = new Http({ userAgent
         ...histories.map((h) => h.MatterHistoryActionBodyName ?? ''),
         m.MatterBodyName ?? '',
       ].filter((c) => c && !c.toLowerCase().includes(body) && !NOT_COMMITTEE.test(c));
-      const summaryAttachment = cfg.summaryDocPattern ? visible.find((a) => cfg.summaryDocPattern!.test(a.MatterAttachmentName)) : undefined;
+      const summaryAttachment = cfg.summaryDocPattern ? visible.findLast((a) => cfg.summaryDocPattern!.test(a.MatterAttachmentName)) : undefined;
       const textAttachments = visible.filter((a) => (cfg.textDocPattern ?? /ordinance|resolution|legislation|bill text/i).test(a.MatterAttachmentName));
       return {
         externalId: String(m.MatterId),
         fileNumber: m.MatterFile ?? String(m.MatterId),
-        title: shortTitle(m.MatterName, official),
+        // Some cities put the file number in the name field.
+        title: shortTitle(m.MatterName?.trim() === m.MatterFile?.trim() ? null : m.MatterName, official),
         officialTitle: official,
         billType: cfg.typeLabels?.[m.MatterTypeName] ?? m.MatterTypeName,
         status,
         introducedOn: toDate(m.MatterIntroDate),
         decidedOn: final ? toDate(final.MatterHistoryActionDate) : null,
         outcome: final ? (final.MatterHistoryPassedFlag === 1 ? 'passed' : 'failed') : null,
-        sourceUrl: `${web}/LegislationDetail.aspx?ID=${m.MatterId}&GUID=${m.MatterGuid}`,
+        sourceUrl: (m.MatterFile && cfg.billUrl?.(m.MatterFile)) || `${web}/LegislationDetail.aspx?ID=${m.MatterId}&GUID=${m.MatterGuid}`,
         documents: visible.map((a) => ({ label: a.MatterAttachmentName, url: a.MatterAttachmentHyperlink })),
         committees: [...new Set(committees)],
         summaryDoc: summaryAttachment
@@ -247,7 +259,7 @@ export function pickFinalAction(histories: MatterHistory[], bodyName: string): M
       h.MatterHistoryPassedFlag !== null &&
       (h.MatterHistoryActionBodyName ?? '').toLowerCase().includes(body) &&
       FINAL_ACTION.test(h.MatterHistoryActionName ?? '') &&
-      !NOT_FINAL.test(h.MatterHistoryActionName ?? ''),
+      !NOT_FINAL.test((h.MatterHistoryActionName ?? '').replace(AS_AMENDED, 'passed')),
   );
   candidates.sort((a, b) => (a.MatterHistoryActionDate ?? '').localeCompare(b.MatterHistoryActionDate ?? ''));
   return candidates.at(-1) ?? null;
