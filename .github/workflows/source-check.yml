@@ -40,8 +40,16 @@ jobs:
             args+=("$c")
           done
           npm run dry-run -- "${args[@]}" --days=30 --limit=15
-      - name: Raw Legistar shape (New York)
-        if: ${{ always() && contains(inputs.cities, 'nyc') }}
+      - name: Raw Legistar labels
+        if: ${{ always() && inputs.cities != '' }}
         env:
-          LEGISTAR_TOKEN: ${{ secrets.NYC_LEGISTAR_TOKEN }}
-        run: npm run inspect-legistar -- nyc
+          NYC_LEGISTAR_TOKEN: ${{ secrets.NYC_LEGISTAR_TOKEN }}
+          CITIES: ${{ inputs.cities }}
+        run: |
+          for c in $CITIES; do
+            case "$c" in
+              nyc) LEGISTAR_TOKEN="$NYC_LEGISTAR_TOKEN" npm run inspect-legistar -- nyc || true ;;
+              seattle) npm run inspect-legistar -- seattle || true ;;
+              sf) npm run inspect-legistar -- sfgov || true ;;
+            esac
+          done

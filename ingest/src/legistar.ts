@@ -4,6 +4,12 @@ import { Http } from './http.ts';
 import { isCeremonial, normalizeVote, shortTitle, toDate } from './normalize.ts';
 import type { AgendaEntry, BillListing, NormalizedBill, NormalizedMember, SourceAdapter } from './types.ts';
 
+/**
+ * The User-Agent Granicus requires on every Legistar Web API request since December 2026
+ * (from the NYC Council's API key email). Any other name gets a 403.
+ */
+export const LEGISTAR_USER_AGENT = 'GovMeetingsLegistarAPI';
+
 export interface LegistarConfig {
   /** Subdomain of <client>.legistar.com, e.g. 'seattle', 'sfgov'. */
   client: string;
@@ -91,7 +97,7 @@ const NOT_FINAL = /first reading|amend|continu|refer|reconsider|table|substitut|
 const DEAD_STATUS = /withdrawn|filed|tabled|killed|died|vetoed|expired/i;
 const PAGE = 1000;
 
-export function legistarAdapter(cfg: LegistarConfig, http = new Http()): SourceAdapter {
+export function legistarAdapter(cfg: LegistarConfig, http = new Http({ userAgent: LEGISTAR_USER_AGENT })): SourceAdapter {
   const api = `https://webapi.legistar.com/v1/${cfg.client}`;
   const web = `https://${cfg.client}.legistar.com`;
 

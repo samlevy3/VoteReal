@@ -1,11 +1,12 @@
 // Read-only: prints the raw labels a Legistar city uses, for writing its entry in cities.ts.
 // Usage: LEGISTAR_TOKEN=... npm run inspect-legistar -- <client>
 import { Http } from './http.ts';
+import { LEGISTAR_USER_AGENT } from './legistar.ts';
 
 const client = process.argv[2] ?? '';
 if (!/^[a-z]+$/.test(client)) throw new Error('usage: inspect-legistar <client>');
 const token = process.env.LEGISTAR_TOKEN?.trim();
-const http = new Http();
+const http = new Http({ userAgent: LEGISTAR_USER_AGENT });
 type Row = Record<string, any>;
 const get = async (path: string, params: Record<string, string> = {}) => {
   const qs = new URLSearchParams(params);

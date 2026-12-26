@@ -135,3 +135,20 @@ describe('pickFinalAction', () => {
     ], 'City Council')).toBeNull();
   });
 });
+
+describe('Legistar requests', () => {
+  it('send the name Granicus requires', async () => {
+    const real = globalThis.fetch;
+    let sent = '';
+    globalThis.fetch = (async (_u: unknown, init?: RequestInit) => {
+      sent = new Headers(init?.headers).get('user-agent') ?? '';
+      return new Response('[]');
+    }) as typeof fetch;
+    try {
+      await legistarAdapter(seattle).listBills(new Date());
+    } finally {
+      globalThis.fetch = real;
+    }
+    expect(sent).toBe('GovMeetingsLegistarAPI');
+  });
+});

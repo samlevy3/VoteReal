@@ -61,7 +61,6 @@ export const CITIES: City[] = [
           summaryLabel: 'Council staff summary',
           textDocPattern: /^(cb|res|ord)\b|ordinance|resolution|legislation/i,
         },
-        new Http(),
       ),
     districts: {
       url: arcgisGeoJson(
@@ -123,7 +122,6 @@ export const CITIES: City[] = [
           summaryLabel: 'City Attorney legislative digest',
           textDocPattern: /leg ver|ordinance|resolution/i,
         },
-        new Http(),
       ),
     districts: {
       url: 'https://data.sfgov.org/resource/hcgx-vtsb.geojson',
@@ -158,7 +156,6 @@ export const CITIES: City[] = [
           summaryLabel: 'Council staff summary',
           textDocPattern: /^(proposed )?(int|res)\b/i,
         },
-        new Http(),
       ),
     districts: {
       url: arcgisGeoJson(
