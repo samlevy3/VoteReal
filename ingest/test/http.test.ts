@@ -17,4 +17,13 @@ describe('Http', () => {
     expect(err).not.toBeInstanceOf(SourceBlockedError);
     expect(err.message).toContain('HTTP 400');
   });
+
+  it('never puts the query string (which can hold a token) in any error', async () => {
+    for (const status of [400, 403, 429, 500]) {
+      const http = new Http({ fetch: respond(status, 'bad'), minIntervalMs: 0, retries: 0 });
+      const err = (await http.json('https://example.test/v1/x?token=secret').catch((e: unknown) => e)) as Error;
+      expect(err.message).toContain(`HTTP ${status}`);
+      expect(err.message).not.toContain('secret');
+    }
+  });
 });

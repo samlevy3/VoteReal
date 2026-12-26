@@ -13,6 +13,7 @@
     "test-push": "tsx src/test-push.ts",
     "inspect-dc": "tsx src/inspect-dc.ts",
     "inspect-dc-actions": "tsx src/inspect-dc-actions.ts",
+    "inspect-legistar": "tsx src/inspect-legistar.ts",
     "probe": "tsx src/probe.ts"
   },
   "dependencies": {

@@ -23,6 +23,8 @@ export class Http {
   }
 
   async json<T>(url: string, init: RequestInit = {}): Promise<T> {
+    // Error messages end up in public logs, and a query string can carry an API token.
+    const where = url.split('?')[0];
     let attempt = 0;
     for (;;) {
       const wait = this.last + this.minIntervalMs - Date.now();
@@ -34,11 +36,11 @@ export class Http {
           headers: { Accept: 'application/json', 'User-Agent': this.userAgent, ...(init.headers ?? {}) },
         });
         if (res.status === 404) return null as T;
-        if (res.status >= 500 || res.status === 429) throw new RetryableError(`${res.status} ${url}`);
+        if (res.status >= 500 || res.status === 429) throw new RetryableError(`HTTP ${res.status} for ${where}`);
         if (res.status === 401 || res.status === 403) {
-          throw new SourceBlockedError(`HTTP ${res.status} for ${url.split('?')[0]}`);
+          throw new SourceBlockedError(`HTTP ${res.status} for ${where}`);
         }
-        if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}: ${(await res.text()).slice(0, 200)}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status} for ${where}: ${(await res.text()).slice(0, 200)}`);
         return (await res.json()) as T;
       } catch (err) {
         const retryable = err instanceof RetryableError || (err as Error).name === 'TypeError';

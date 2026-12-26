@@ -134,4 +134,41 @@ export const CITIES: City[] = [
     },
     routinePatterns: [/\bcommendation\b|\bcertificate of honor\b/i],
   },
+  {
+    id: 'nyc',
+    name: 'New York City',
+    timeZone: 'America/New_York',
+    bodyName: 'City Council',
+    memberNoun: 'Council Member',
+    source: 'legistar',
+    sourceUrl: 'https://legistar.council.nyc.gov',
+    contactUrl: 'https://council.nyc.gov/districts/',
+    sortOrder: 4,
+    // Free key from https://council.nyc.gov/legislation/api/
+    requires: ['NYC_LEGISTAR_TOKEN'],
+    adapter: () =>
+      legistarAdapter(
+        {
+          client: 'nyc',
+          token: process.env.NYC_LEGISTAR_TOKEN!.trim(),
+          bodyName: 'City Council',
+          matterTypes: ['Introduction', 'Resolution'],
+          typeLabels: { Introduction: 'Bill' },
+          summaryDocPattern: /^summary of int/i,
+          summaryLabel: 'Council staff summary',
+          textDocPattern: /^(proposed )?(int|res)\b/i,
+        },
+        new Http(),
+      ),
+    districts: {
+      url: arcgisGeoJson(
+        'https://services5.arcgis.com/GfwWNkhOj9bNBqoJ/arcgis/rest/services/NYC_City_Council_Districts/FeatureServer/0',
+        'CounDist',
+      ),
+      idField: 'CounDist',
+      idPrefix: 'district',
+      label: (id) => `District ${id}`,
+      memberDistricts: {},
+    },
+  },
 ];

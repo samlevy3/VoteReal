@@ -3,8 +3,8 @@ import type { CouncilVote } from './types.ts';
 /** Map a source system's vote label to our vocabulary. */
 export function normalizeVote(raw: string | null | undefined): CouncilVote {
   const v = (raw ?? '').trim().toLowerCase();
-  if (/^(yes|yea|aye|in favor|favor|approve)/.test(v)) return 'yes';
-  if (/^(no|nay|opposed|oppose|against)\b/.test(v)) return 'no';
+  if (/^(yes|yea|aye|in favor|favor|approve|affirmative)/.test(v)) return 'yes';
+  if (/^(no|nay|opposed|oppose|against|negative)\b/.test(v)) return 'no';
   if (v.startsWith('absent')) return 'absent';
   if (v.startsWith('excused')) return 'excused';
   if (/^(abstain|recus)/.test(v)) return 'abstain';

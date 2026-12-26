@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       cities:
-        description: 'Cities to ingest (space-separated: seattle sf dc). Empty = all.'
+        description: 'Cities to ingest (space-separated: seattle sf dc nyc). Empty = all.'
         required: false
         default: ''
       notify:
@@ -41,6 +41,7 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
           DC_LIMS_API_KEY: ${{ secrets.DC_LIMS_API_KEY }}
+          NYC_LEGISTAR_TOKEN: ${{ secrets.NYC_LEGISTAR_TOKEN }}
           EXPO_ACCESS_TOKEN: ${{ secrets.EXPO_ACCESS_TOKEN }}
           VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
