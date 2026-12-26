@@ -1,5 +1,6 @@
 // Downloads an official document (PDF or DOCX) and extracts plain text, with size limits.
 import type { Fetch } from './http.ts';
+import { LEGISTAR_USER_AGENT } from './legistar.ts';
 
 const MAX_BYTES = 12 * 1024 * 1024; // skip huge scans and hearing records
 const MAX_PAGES = 40;
@@ -9,9 +10,13 @@ export interface Extracted {
   pages?: number;
 }
 
+/** Attachments the Legistar API links to sit on Granicus's servers, which want the name it gives API users. */
+const agentFor = (url: string) =>
+  /(^|\.)(granicus|legistar\d*)\.com$/i.test(new URL(url).hostname) ? LEGISTAR_USER_AGENT : 'VoteReal ingest (+https://github.com/samlevy3/VoteReal)';
+
 export async function extractDocument(url: string, opts: { fetch?: Fetch; maxChars?: number } = {}): Promise<Extracted | null> {
   const f = opts.fetch ?? fetch;
-  const res = await f(url, { headers: { 'User-Agent': 'VoteReal ingest (+https://github.com/samlevy3/VoteReal)' } });
+  const res = await f(url, { headers: { 'User-Agent': agentFor(url) } });
   if (!res.ok) throw new Error(`HTTP ${res.status}`); // callers log it and carry on without the document
   const declared = Number(res.headers.get('content-length') ?? 0);
   if (declared > MAX_BYTES) return null;

@@ -43,3 +43,15 @@ function minimalPdf(text: string): Uint8Array {
   out += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
   return new TextEncoder().encode(out);
 }
+
+describe('document requests', () => {
+  it('use the Granicus name only on Granicus servers', async () => {
+    const sent: string[] = [];
+    const f = (async (_u: unknown, i?: RequestInit) => {
+      sent.push(new Headers(i?.headers).get('user-agent') ?? '');
+      return new Response('hello', { headers: { 'content-type': 'text/plain' } });
+    }) as typeof fetch;
+    for (const u of ['https://legistar2.granicus.com/a.txt', 'https://nyc.legistar1.com/a.txt', 'https://lims.dccouncil.gov/a.txt', 'https://notgranicus.com/a.txt']) await extractDocument(u, { fetch: f });
+    expect(sent.map((s) => s === 'GovMeetingsLegistarAPI')).toEqual([true, true, false, false]);
+  });
+});
