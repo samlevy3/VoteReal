@@ -10,7 +10,7 @@ import { Spacing } from '@/constants/theme';
 import { getPushState, registerForPush, unregisterPush } from '@/lib/notifications';
 import type { PushState } from '@/lib/push-state';
 import { useSession } from '@/lib/session';
-import type { Profile } from '@/lib/types';
+import type { AlertMode, Profile } from '@/lib/types';
 
 const web = Platform.OS === 'web';
 
@@ -37,7 +37,7 @@ const fail = (e: unknown) => {
 };
 
 export function NotificationSettings() {
-  const { profile, session } = useSession();
+  const { profile, session, city, updateProfile } = useSession();
   const { state, setState, refresh } = usePushState();
   const [busy, setBusy] = useState(false);
   if (!state || !profile || !session) return null;
@@ -45,8 +45,14 @@ export function NotificationSettings() {
   async function turn(on: boolean) {
     setBusy(true);
     try {
-      if (on) setState(await registerForPush(session!.user.id));
-      else {
+      if (on) {
+        const next = await registerForPush(session!.user.id);
+        setState(next);
+        // Nothing chosen for any city yet: start with the one they're looking at.
+        const settings = profile!.city_settings;
+        if (next === 'on' && city && !Object.values(settings).some((c) => c.alerts))
+          await updateProfile({ city_settings: { ...settings, [city.id]: { ...settings[city.id], alerts: followCount(profile!) ? 'follow' : 'all' } } });
+      } else {
         await unregisterPush();
         refresh();
       }
@@ -116,22 +122,24 @@ function InstallSteps() {
   );
 }
 
-type Mode = 'all' | 'follow' | 'none';
-type Patch = Partial<Pick<Profile, 'notify_new' | 'notify_decided' | 'notify_upcoming' | 'notify_follows'>>;
+type Patch = Partial<Pick<Profile, 'city_settings' | 'notify_decided' | 'notify_upcoming'>>;
 
 function Preferences({ profile, dim }: { profile: Profile; dim: boolean }) {
-  const { updateProfile, city } = useSession();
+  const { updateProfile, city, jurisdictions } = useSession();
   const following = followCount(profile) > 0;
-  const mode: Mode = profile.notify_new ? 'all' : profile.notify_follows ? 'follow' : 'none';
+  const modeOf = (id: string): AlertMode => profile.city_settings[id]?.alerts ?? 'none';
 
   const save = (patch: Patch) => updateProfile(patch).catch(fail);
-  const choose = (m: Mode) => save({ notify_new: m === 'all', notify_follows: m !== 'none' });
+  const choose = (id: string, alerts: AlertMode) =>
+    save({ city_settings: { ...profile.city_settings, [id]: { ...profile.city_settings[id], alerts } } });
 
-  const modes: [Mode, string][] = [
-    ['all', 'Every new bill'],
-    ['follow', 'Only what I follow'],
+  const modes: [AlertMode, string][] = [
+    ['all', 'Every bill'],
+    ['follow', 'What I follow'],
     ['none', 'None'],
   ];
+  // The city on screen first; the rest keep their usual order.
+  const cities = [...jurisdictions].sort((a, b) => Number(b.id === city?.id) - Number(a.id === city?.id));
 
   return (
     <Card style={{ gap: Spacing.three }}>
@@ -140,21 +148,26 @@ function Preferences({ profile, dim }: { profile: Profile; dim: boolean }) {
           These apply once notifications are on.
         </ThemedText>
       ) : null}
-      <View style={{ gap: Spacing.two }}>
-        <ThemedText type="smallBold">New bills in {city?.name ?? 'my city'}</ThemedText>
-        <View style={styles.wrap}>
-          {modes.map(([id, label]) => (
-            <Chip key={id} label={label} selected={mode === id} onPress={() => choose(id)} a11y={`New bill alerts: ${label}`} />
-          ))}
-        </View>
+      <View style={{ gap: Spacing.three }}>
+        <ThemedText type="smallBold">New bills</ThemedText>
+        {cities.map((c) => (
+          <View key={c.id} style={{ gap: Spacing.two }}>
+            <ThemedText>{c.name}</ThemedText>
+            <View style={styles.wrap}>
+              {modes.map(([id, label]) => (
+                <Chip key={id} label={label} selected={modeOf(c.id) === id} onPress={() => choose(c.id, id)} a11y={`New bill alerts for ${c.name}: ${label}`} />
+              ))}
+            </View>
+          </View>
+        ))}
       </View>
-      {mode === 'follow' && !following ? (
+      {!following && cities.some((c) => modeOf(c.id) === 'follow') ? (
         <ThemedText type="small" themeColor="textSecondary">
           Pick at least one thing under “What I follow” to get these.
         </ThemedText>
       ) : null}
       <View>
-        <ThemedText type="smallBold">Bills I voted on</ThemedText>
+        <ThemedText type="smallBold">Bills I voted on, in any city</ThemedText>
         <ToggleRow label="A council vote is coming up" value={profile.notify_upcoming} onChange={(v) => save({ notify_upcoming: v })} />
         <ToggleRow label="The council has decided" value={profile.notify_decided} onChange={(v) => save({ notify_decided: v })} />
       </View>

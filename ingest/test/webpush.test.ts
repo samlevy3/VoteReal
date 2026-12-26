@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import * as webpush from 'web-push';
 import { CITIES } from '../src/cities.ts';
 import { isQuiet } from '../src/quiet.ts';
-import { isPushEndpoint, pushSender, sendWebPush, vapidFromPrivate, webPayload } from '../src/webpush.ts';
+import { isPushEndpoint, pushSender, sendWebPush, vapidFromPrivate, webPayload, targetPath } from '../src/webpush.ts';
 
 const EP = 'https://web.push.apple.com/abc';
 const keys = { p256dh: 'p', auth: 'a' };
@@ -95,5 +95,12 @@ describe('quiet hours', () => {
     expect(isQuiet('America/Los_Angeles', morningRun)).toBe(true);
     expect(isQuiet('America/Los_Angeles', new Date('2026-12-25T23:43:00Z'))).toBe(false);
     for (const c of CITIES) expect(() => isQuiet(c.timeZone)).not.toThrow();
+  });
+});
+
+describe('alerts about several bills', () => {
+  it('open the city they are about', () => {
+    expect(targetPath({ screen: 'vote', city: 'nyc' })).toBe('/?city=nyc');
+    expect(targetPath({ screen: 'vote' })).toBe('/');
   });
 });

@@ -41,7 +41,8 @@ export const isWebToken = (token: string) => token.startsWith('https://');
 
 export function targetPath(data: Record<string, unknown> | undefined): string {
   if (typeof data?.billId === 'string') return `/bill/${encodeURIComponent(data.billId)}`;
-  return data?.screen === 'history' ? '/history' : '/';
+  if (data?.screen === 'history') return '/history';
+  return typeof data?.city === 'string' ? `/?city=${encodeURIComponent(data.city)}` : '/';
 }
 
 const clip = (s: string, n: number) => (s.length <= n ? s : `${s.slice(0, n - 1).trimEnd()}…`);

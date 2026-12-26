@@ -81,6 +81,12 @@ export interface Store {
   markScheduled(billId: string, key: string): Promise<void>;
 }
 
+/** City ids go into a query path, so only allow plain ones. */
+const cityKey = (id: string) => {
+  if (!/^[a-z]+$/.test(id)) throw new Error(`bad city id: ${id}`);
+  return id;
+};
+
 /** Identifies one "vote coming up" state, so each is announced once. */
 export const scheduledKey = (b: { next_vote_on: string | null; next_vote_label: string | null }) =>
   `${b.next_vote_on ?? ''}|${b.next_vote_label ?? ''}`;
@@ -412,7 +418,7 @@ export class SupabaseStore implements Store, EnrichStore, ImpactNoticeStore {
 
   async tokensForNewBills(j: string) {
     const profiles = check(
-      await this.db.from('profiles').select('id').eq('jurisdiction_id', j).eq('notify_new', true).limit(100000),
+      await this.db.from('profiles').select('id').eq(`city_settings->${cityKey(j)}->>alerts`, 'all').limit(100000),
       'tokensForNewBills profiles',
     );
     return this.tokensFor(profiles.map((p) => p.id));
@@ -495,7 +501,7 @@ export class SupabaseStore implements Store, EnrichStore, ImpactNoticeStore {
 
   async impactFollowers(j: string) {
     const rows = check(
-      await this.db.from('profiles').select('id, notify_impacts, notify_subjects').eq('jurisdiction_id', j).eq('notify_new', false).eq('notify_follows', true)
+      await this.db.from('profiles').select('id, notify_impacts, notify_subjects').eq(`city_settings->${cityKey(j)}->>alerts`, 'follow')
         .or('notify_impacts.neq.{},notify_subjects.neq.{}').limit(100000),
       'impactFollowers',
     );

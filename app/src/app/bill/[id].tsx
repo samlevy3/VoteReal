@@ -19,7 +19,7 @@ import { useSession } from '@/lib/session';
 
 export default function BillScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { jurisdictions, profile, isAnonymous, updateProfile } = useSession();
+  const { jurisdictions, profile, isAnonymous, switchCity } = useSession();
   const detail = useLoad(async () => {
     const [d, community] = await Promise.all([fetchBill(id), fetchCommunity([id]).catch(() => new Map())]);
     const versions = await fetchVersions(d.bill).catch(() => []);
@@ -71,7 +71,7 @@ export default function BillScreen() {
   // Someone new, usually from a shared link: say what this is, keep the vote in reach, then lead into setup.
   const isNew = !!profile && !profile.onboarded_at;
   const goOn = () => {
-    if (profile?.jurisdiction_id !== bill.jurisdiction_id) updateProfile({ jurisdiction_id: bill.jurisdiction_id, district_id: null }).catch(() => {});
+    switchCity(bill.jurisdiction_id).catch(() => {});
     router.push('/setup');
   };
   const newVoteButtons = (

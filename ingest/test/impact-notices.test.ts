@@ -27,6 +27,13 @@ describe('impact notifications', () => {
     expect(sent.map((m) => [m.to, m.title])).toEqual([['tok-u2', 'New bill: Housing']]);
   });
 
+  it('says which city, and opens it', async () => {
+    const { store } = fakeStore([bill('a', ['renters']), bill('b', ['renters'])]);
+    const sent: PushMessage[] = [];
+    await notifyByImpact({ store, now, notify: true, log: () => {}, cityName: () => 'Washington, DC', push: async (m) => (sent.push(...m), { sent: m.length, deadTokens: [] }) });
+    expect(sent).toEqual([{ to: 'tok-u1', title: '2 new Washington, DC bills you follow', body: 'Vote before the council does.', data: { screen: 'vote', city: 'dc' } }]);
+  });
+
   it('waits for tagging and for daytime without losing the bill', async () => {
     const { store, marked } = fakeStore([bill('a', ['renters'], { tagged: false }), bill('stuck', [], { tagged: false, introducedOn: '2026-12-21' })]);
     const push = async () => ({ sent: 0, deadTokens: [] });

@@ -255,7 +255,7 @@ async function handleNotices(o: RunOptions, now: Date, log: (m: string) => void)
     const messages: PushMessage[] = tokens.map(({ token }) =>
       fresh.length === 1
         ? { to: token, title: `New ${o.cityName} bill`, body: fresh[0]!.title, data: { billId: fresh[0]!.billId } }
-        : { to: token, title: `${fresh.length} new ${o.cityName} bills`, body: 'Vote before the council does.', data: { screen: 'vote' } },
+        : { to: token, title: `${fresh.length} new ${o.cityName} bills`, body: 'Vote before the council does.', data: { screen: 'vote', city: o.jurisdiction } },
     );
     pushes += await deliver(o, push, messages, log);
   }

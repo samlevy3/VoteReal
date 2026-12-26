@@ -1,5 +1,5 @@
-import { Redirect, router } from 'expo-router';
-import { useMemo, useRef, useState } from 'react';
+import { Redirect, router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Platform, RefreshControl, StyleSheet, View } from 'react-native';
 
 import { BillCard } from '@/components/bill-card';
@@ -29,7 +29,15 @@ type Reveal = { bill: Bill; vote: boolean; detail: BillDetail | null; community?
 const ROUND = 10;
 
 export default function VoteScreen() {
-  const { city, session, profile, profileLoaded, isAnonymous } = useSession();
+  const { city, session, profile, profileLoaded, isAnonymous, jurisdictions, switchCity } = useSession();
+  // An alert about several bills opens /?city=…, which may not be the city last on screen.
+  const { city: linked } = useLocalSearchParams<{ city?: string }>();
+  const ready = !!profile && jurisdictions.length > 0;
+  useEffect(() => {
+    if (!linked || !ready) return;
+    router.setParams({ city: undefined }); // once only, so picking another city afterwards sticks
+    if (jurisdictions.some((j) => j.id === linked)) switchCity(linked).catch(() => {});
+  }, [linked, ready, jurisdictions, switchCity]);
   const cityId = city?.id;
   const [filters, setFiltersState] = useSavedFilters('vote');
   const subtopicRows = useSubtopics();

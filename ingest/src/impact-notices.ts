@@ -21,7 +21,7 @@ export interface ImpactBill {
 export interface ImpactNoticeStore {
   /** Bills that haven't been considered for these alerts yet. */
   pendingImpactNotices(): Promise<ImpactBill[]>;
-  /** People in this city with "all new bills" off and at least one topic or group followed. */
+  /** People who want only followed topics or groups for this city, and follow at least one. */
   impactFollowers(jurisdiction: string): Promise<{ userId: string; impacts: string[]; subjects: string[] }[]>;
   tokensForUsers(userIds: string[]): Promise<{ token: string; userId: string }[]>;
   markImpactNotified(billIds: string[]): Promise<void>;
@@ -29,11 +29,11 @@ export interface ImpactNoticeStore {
 }
 
 /** Why this bill matches what someone follows, as the alert's title. */
-function reason(b: ImpactBill, f: { impacts: string[]; subjects: string[] }): string | null {
+function reason(b: ImpactBill, f: { impacts: string[]; subjects: string[] }, place = ''): string | null {
   const group = b.impacts.find((i) => f.impacts.includes(i));
-  if (group && isImpact(group)) return `New bill affecting ${IMPACTS[group].toLowerCase()}`;
+  if (group && isImpact(group)) return `New ${place}bill affecting ${IMPACTS[group].toLowerCase()}`;
   const topic = b.subjects.find((s) => f.subjects.includes(s));
-  return topic && isSubject(topic) ? `New bill: ${SUBJECTS[topic]}` : null;
+  return topic && isSubject(topic) ? `New ${place}bill: ${SUBJECTS[topic]}` : null;
 }
 
 export async function notifyByImpact(o: {
@@ -42,6 +42,8 @@ export async function notifyByImpact(o: {
   notify: boolean;
   now?: Date;
   freshDays?: number;
+  /** City names for the alert titles: people can get alerts from several. */
+  cityName?: (jurisdiction: string) => string;
   /** Cities where it's night: their bills wait for the next run. */
   quiet?: (jurisdiction: string) => boolean;
   log?: (m: string) => void;
@@ -63,12 +65,13 @@ export async function notifyByImpact(o: {
     const messages: PushMessage[] = [];
     for (const city of new Set(fresh.map((b) => b.jurisdiction))) {
       const bills = fresh.filter((b) => b.jurisdiction === city);
+      const place = o.cityName ? `${o.cityName(city)} ` : '';
       const followers = await o.store.impactFollowers(city);
       const matches = new Map<string, { bills: ImpactBill[]; why: string }>();
       for (const f of followers) {
         const mine = bills.filter((b) => reason(b, f));
         if (!mine.length) continue;
-        matches.set(f.userId, { bills: mine, why: reason(mine[0]!, f)! });
+        matches.set(f.userId, { bills: mine, why: reason(mine[0]!, f, place)! });
       }
       if (!matches.size) continue;
       for (const { token, userId } of await o.store.tokensForUsers([...matches.keys()])) {
@@ -76,7 +79,7 @@ export async function notifyByImpact(o: {
         messages.push(
           m.bills.length === 1
             ? { to: token, title: m.why, body: m.bills[0]!.title, data: { billId: m.bills[0]!.billId } }
-            : { to: token, title: `${m.bills.length} new bills you follow`, body: 'Vote before the council does.', data: { screen: 'vote' } },
+            : { to: token, title: `${m.bills.length} new ${place}bills you follow`, body: 'Vote before the council does.', data: { screen: 'vote', city } },
         );
       }
     }

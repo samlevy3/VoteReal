@@ -105,6 +105,7 @@ if (flags.has('--no-ai')) {
 await notifyByImpact({
   store,
   push,
+  cityName: (j) => CITIES.find((c) => c.id === j)?.name ?? '',
   quiet: (j) => isQuiet(CITIES.find((c) => c.id === j)?.timeZone ?? 'America/New_York'),
   notify: !flags.has('--no-notify'),
 }).catch((err) => console.log(`[impacts] skipped: ${(err as Error).message}`));

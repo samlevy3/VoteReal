@@ -20,7 +20,9 @@ interface SessionState {
   /** Attach an email to an anonymous account so votes survive reinstalling. */
   linkEmail(email: string): Promise<void>;
   verifyLinkedEmail(email: string, code: string): Promise<void>;
-  updateProfile(patch: Partial<Pick<Profile, 'jurisdiction_id' | 'notify_new' | 'notify_decided' | 'notify_upcoming' | 'district_id' | 'notify_impacts' | 'notify_subjects' | 'notify_follows' | 'onboarded_at' | 'filters'>>): Promise<void>;
+  updateProfile(patch: Partial<Pick<Profile, 'jurisdiction_id' | 'notify_decided' | 'notify_upcoming' | 'district_id' | 'notify_impacts' | 'notify_subjects' | 'city_settings' | 'onboarded_at' | 'filters'>>): Promise<void>;
+  /** Look at another city. Keeps the district picked in each one; alerts don't change. */
+  switchCity(id: string): Promise<void>;
   signOut(): Promise<void>;
 }
 
@@ -125,6 +127,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         fail((await supabase.auth.verifyOtp({ email, token: code, type: 'email_change' })).error);
       },
       updateProfile,
+      async switchCity(id) {
+        if (!profile || profile.jurisdiction_id === id) return;
+        const all = profile.city_settings;
+        const from = profile.jurisdiction_id;
+        const { district: _old, ...rest } = all[from] ?? {};
+        const next: Profile['city_settings'] = { ...all, [from]: profile.district_id ? { ...rest, district: profile.district_id } : rest };
+        await updateProfile({ jurisdiction_id: id, district_id: next[id]?.district ?? null, city_settings: next });
+      },
       async signOut() {
         // Otherwise the next person on this device gets this account's alerts.
         await unregisterPush().catch(() => {});

@@ -315,4 +315,11 @@ describe('schema', () => {
     expect((await as(U1, `select onboarded_at is not null done, notify_follows from profiles`)).rows).toEqual([{ done: true, notify_follows: false }]);
     expect((await as(U2, `select onboarded_at is not null done, notify_follows from profiles`)).rows).toEqual([{ done: false, notify_follows: true }]);
   });
+
+  it('keeps alert settings per city, for your own profile only', async () => {
+    await as(U1, `update profiles set city_settings = '{"dc":{"alerts":"all","district":"ward-1"},"nyc":{"alerts":"follow"}}'`);
+    expect((await as(U1, `select city_settings->'dc'->>'alerts' dc, city_settings->'nyc'->>'alerts' nyc from profiles`)).rows).toEqual([{ dc: 'all', nyc: 'follow' }]);
+    expect((await as(U2, `select city_settings->'nyc'->>'alerts' nyc from profiles`)).rows).toEqual([{ nyc: null }]);
+    await expect(as(U1, `update profiles set city_settings = '[]'`)).rejects.toThrow(/city_settings_shape/);
+  });
 });

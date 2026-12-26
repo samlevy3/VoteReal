@@ -29,8 +29,12 @@ export default function Setup() {
     updateProfile({
       jurisdiction_id: city!.id,
       onboarded_at: new Date().toISOString(),
-      // Following something also makes alerts about new bills just those, once alerts are turned on.
-      ...(f && followCount(f) ? { ...f, notify_new: false, notify_follows: true } : {}),
+      ...(f ?? {}),
+      // Following something also makes this city's alerts just those, once alerts are turned on.
+      city_settings: {
+        ...profile!.city_settings,
+        [city!.id]: { ...profile!.city_settings[city!.id], alerts: f && followCount(f) ? 'follow' : 'all' },
+      },
     }).catch(() => {}); // the choices already apply here; setup is simply offered again next time
     router.replace('/');
   }

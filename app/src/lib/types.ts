@@ -120,9 +120,19 @@ export interface UserVote {
   created_at: string;
 }
 
+export type AlertMode = 'all' | 'follow' | 'none';
+export interface CitySettings {
+  /** New-bill alerts from this city. */
+  alerts?: AlertMode;
+  /** The person's district there, kept while they look at other cities. */
+  district?: string;
+}
+
 export interface Profile {
   id: string;
   jurisdiction_id: string;
+  /** What differs by city. A city that isn't listed sends no new-bill alerts. */
+  city_settings: Record<string, CitySettings>;
   notify_new: boolean;
   notify_decided: boolean;
   notify_upcoming: boolean;

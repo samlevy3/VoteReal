@@ -63,7 +63,7 @@ function route(data: Record<string, unknown> | undefined) {
   if (!data) return;
   if (typeof data.billId === 'string') router.push({ pathname: '/bill/[id]', params: { id: data.billId } });
   else if (data.screen === 'history') router.navigate('/history');
-  else if (data.screen === 'vote') router.navigate('/');
+  else if (data.screen === 'vote') router.navigate(typeof data.city === 'string' ? { pathname: '/', params: { city: data.city } } : '/');
 }
 
 /** Open the right screen when the user taps a notification (including on cold start). */
