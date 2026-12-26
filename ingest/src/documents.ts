@@ -12,7 +12,7 @@ export interface Extracted {
 export async function extractDocument(url: string, opts: { fetch?: Fetch; maxChars?: number } = {}): Promise<Extracted | null> {
   const f = opts.fetch ?? fetch;
   const res = await f(url, { headers: { 'User-Agent': 'VoteReal ingest (+https://github.com/samlevy3/VoteReal)' } });
-  if (!res.ok) return null;
+  if (!res.ok) throw new Error(`HTTP ${res.status}`); // callers log it and carry on without the document
   const declared = Number(res.headers.get('content-length') ?? 0);
   if (declared > MAX_BYTES) return null;
   const buf = new Uint8Array(await res.arrayBuffer());
