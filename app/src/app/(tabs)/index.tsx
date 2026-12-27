@@ -31,7 +31,7 @@ const ROUND = 10;
 export default function VoteScreen() {
   const { city, session, profile, profileLoaded, isAnonymous, jurisdictions, switchCity } = useSession();
   // An alert about several bills opens /?city=…, which may not be the city last on screen.
-  const { city: linked } = useLocalSearchParams<{ city?: string }>();
+  const { city: linked, split } = useLocalSearchParams<{ city?: string; split?: string }>();
   const ready = !!profile && jurisdictions.length > 0;
   useEffect(() => {
     if (!linked || !ready) return;
@@ -39,6 +39,7 @@ export default function VoteScreen() {
     if (jurisdictions.some((j) => j.id === linked)) switchCity(linked).catch(() => {});
   }, [linked, ready, jurisdictions, switchCity]);
   const cityId = city?.id;
+  const [reveal, setReveal] = useState<Reveal | null>(null);
   const [filters, setFiltersState] = useSavedFilters('vote');
   const subtopicRows = useSubtopics();
   const topics = topicQuery(filters, subtopicRows);
@@ -55,13 +56,22 @@ export default function VoteScreen() {
     setFiltersState(f);
     setReveal(null);
   };
+  // "Vote on split bills" on My votes opens /?split=1. It's the ordinary filter, so it shows as on and can be removed.
+  const applyFilters = useRef(setFilters);
+  useEffect(() => {
+    applyFilters.current = setFilters;
+  });
+  useEffect(() => {
+    if (!split || !ready) return;
+    router.setParams({ split: undefined });
+    applyFilters.current({ ...NO_FILTERS, split: true });
+  }, [split, ready]);
   const [skipped, setSkipped] = useState<string[]>([]);
   // Progress through the current round; resets when the city or filters change.
   const [round, setRound] = useState({ key: feedKey, handled: 0, end: ROUND });
   const r = round.key === feedKey ? round : { key: feedKey, handled: 0, end: ROUND };
   const advance = () => setRound({ ...r, handled: r.handled + 1 });
   const [busy, setBusy] = useState(false);
-  const [reveal, setReveal] = useState<Reveal | null>(null);
   const askedPush = useRef(false);
 
   // Skipped bills go to the back of the deck.

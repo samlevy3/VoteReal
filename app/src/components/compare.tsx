@@ -28,6 +28,7 @@ export function CompareCard({ items, alignment, bodyName }: { items: HistoryItem
           {m.total ? `You've voted on ${m.total}. ` : ''}
           Vote on {left} {m.total ? 'more' : 'of those'} and your comparison starts here.
         </ThemedText>
+        <Button label="Vote on split bills" style={{ marginTop: Spacing.two }} onPress={() => router.navigate({ pathname: '/', params: { split: '1' } })} />
       </Card>
     );
   }
