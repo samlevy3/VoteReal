@@ -85,6 +85,21 @@ export async function fetchHistory(jurisdictionId: string): Promise<HistoryItem[
     .then(unwrap<HistoryItem[]>);
 }
 
+/** One member's vote on each of these bills, by bill id. */
+export async function fetchMemberVotes(memberId: string, billIds: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  for (let i = 0; i < billIds.length; i += 100) {
+    const rows = await supabase
+      .from('council_votes')
+      .select('bill_id, vote')
+      .eq('member_id', memberId)
+      .in('bill_id', billIds.slice(i, i + 100))
+      .then(unwrap<{ bill_id: string; vote: string }[]>);
+    for (const r of rows) out.set(r.bill_id, r.vote);
+  }
+  return out;
+}
+
 let subjectsCache: Promise<Subject[]> | null = null;
 /** The fixed subject list (cached for the session). */
 export function fetchSubjects(): Promise<Subject[]> {
