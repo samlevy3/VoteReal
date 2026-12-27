@@ -118,43 +118,6 @@ export function Pill({ label, tone = 'neutral' }: { label: string; tone?: Tone }
   );
 }
 
-export function Chips<T extends string>({
-  options,
-  value,
-  onChange,
-}: {
-  options: { value: T; label: string }[];
-  value: T | undefined;
-  onChange: (v: T) => void;
-}) {
-  const theme = useTheme();
-  return (
-    <View style={styles.chips} accessibilityRole="radiogroup">
-      {options.map((o) => {
-        const selected = o.value === value;
-        return (
-          <Pressable
-            key={o.value}
-            accessibilityRole="radio"
-            accessibilityState={{ selected }}
-            onPress={() => onChange(o.value)}
-            style={[
-              styles.chip,
-              {
-                backgroundColor: selected ? theme.text : theme.backgroundElement,
-                borderColor: selected ? theme.text : theme.border,
-              },
-            ]}>
-            <ThemedText type="small" style={{ color: selected ? theme.background : theme.text }}>
-              {o.label}
-            </ThemedText>
-          </Pressable>
-        );
-      })}
-    </View>
-  );
-}
-
 export function Avatar({ name, size = 40 }: { name: string; size?: number }) {
   const theme = useTheme();
   const initials = name
@@ -242,8 +205,6 @@ const styles = StyleSheet.create({
   buttonText: { fontSize: 17, fontWeight: 700 },
   pill: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3, alignSelf: 'flex-start' },
   pillText: { fontSize: 12, lineHeight: 16, fontWeight: 700, letterSpacing: 0.2 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
-  chip: { borderRadius: 999, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 6 },
   avatar: { alignItems: 'center', justifyContent: 'center' },
   meter: { height: 8, borderRadius: 4, overflow: 'hidden', width: '100%' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: Spacing.six },

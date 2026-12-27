@@ -73,6 +73,7 @@ function Root() {
         <Stack.Screen name="setup" />
         <Stack.Screen name="bill/[id]" options={detailOptions} />
         <Stack.Screen name="member/[id]" options={detailOptions} />
+        <Stack.Screen name="city/[id]" options={detailOptions} />
         <Stack.Screen name="district" options={{ headerShown: true, headerBackTitle: 'Back', headerShadowVisible: false, presentation: 'modal' }} />
       </Stack.Protected>
       <Stack.Protected guard={!session}>

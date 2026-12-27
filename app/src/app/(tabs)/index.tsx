@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Platform, RefreshControl, StyleSheet, View } from 'react-native';
 
 import { BillCard } from '@/components/bill-card';
-import { CityPicker } from '@/components/city-picker';
+import { CitySwitcher } from '@/components/city-picker';
 import { FilterBar, filterCount, NO_FILTERS, topicQuery, useSavedFilters, type Filters } from '@/components/filters';
 import { useSubtopics } from '@/components/subject-filter';
 import { CommunityResult, VoteCount } from '@/components/community';
@@ -108,12 +108,7 @@ export default function VoteScreen() {
 
   const header = (
     <View style={{ gap: Spacing.three }}>
-      <View>
-        <ThemedText type="subtitle" accessibilityRole="header">
-          {city ? city.name : 'Open Seat'}
-        </ThemedText>
-      </View>
-      <CityPicker />
+      <CitySwitcher title />
       <FilterBar value={filters} onChange={setFilters} voteOptions />
     </View>
   );

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Alert, StyleSheet, TextInput } from 'react-native';
 
-import { CityPicker } from '@/components/city-picker';
+import { MyCities } from '@/components/my-cities';
 import { SaveWithGoogle } from '@/components/google-account';
 import { FollowPicker } from '@/components/follow-picker';
 import { NotificationSettings } from '@/components/notification-settings';
@@ -24,14 +24,13 @@ export default function SettingsScreen() {
         Settings
       </ThemedText>
 
-      {jurisdictions.length > 1 ? <SectionLabel>City</SectionLabel> : null}
-      <CityPicker />
+      <MyCities />
 
       {profile ? (
         <>
           <SectionLabel>What I follow</SectionLabel>
           <Card style={{ gap: Spacing.three }}>
-            <ThemedText themeColor="textSecondary">These bills come first when you vote.</ThemedText>
+            <ThemedText themeColor="textSecondary">These bills come first when you vote, in every city.</ThemedText>
             <FollowPicker value={profile} onChange={(f) => updateProfile({ notify_subjects: f.notify_subjects, notify_impacts: f.notify_impacts }).catch(() => {})} />
           </Card>
         </>

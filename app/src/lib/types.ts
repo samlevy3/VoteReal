@@ -121,6 +121,7 @@ export interface UserVote {
 }
 
 export type AlertMode = 'all' | 'follow' | 'none';
+export const ALERT_LABELS: Record<AlertMode, string> = { all: 'Every bill', follow: 'What I follow', none: 'None' };
 export interface CitySettings {
   /** New-bill alerts from this city. */
   alerts?: AlertMode;

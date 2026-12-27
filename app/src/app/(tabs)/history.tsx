@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 
 import { OutcomePill } from '@/components/bill-card';
-import { CityPicker } from '@/components/city-picker';
+import { CitySwitcher } from '@/components/city-picker';
 import { FilterBar, matchesFilters, NO_FILTERS, useSavedFilters } from '@/components/filters';
 import { BillTags, useSubtopics } from '@/components/subject-filter';
 import { ThemedText } from '@/components/themed-text';
@@ -25,10 +25,12 @@ export default function HistoryScreen() {
 
   return (
     <Screen refreshControl={<RefreshControl refreshing={history.refreshing} onRefresh={history.reload} />}>
-      <ThemedText type="subtitle" accessibilityRole="header">
-        My votes
-      </ThemedText>
-      <CityPicker />
+      <View>
+        <ThemedText type="subtitle" accessibilityRole="header">
+          My votes
+        </ThemedText>
+        <CitySwitcher />
+      </View>
       {all.length ? <FilterBar value={filters} onChange={setFilters} /> : null}
       {history.error ? <ErrorNote message={history.error} onRetry={history.reload} /> : null}
       {history.data === undefined ? (

@@ -72,7 +72,7 @@ export default function BillScreen() {
   const isNew = !!profile && !profile.onboarded_at;
   const goOn = () => {
     switchCity(bill.jurisdiction_id).catch(() => {});
-    router.push('/setup');
+    router.push({ pathname: '/setup', params: { city: bill.jurisdiction_id } });
   };
   const newVoteButtons = (
     <View style={styles.actions}>

@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 
-import { CityPicker } from '@/components/city-picker';
+import { CitySwitcher } from '@/components/city-picker';
 import { useReps } from '@/components/contact-reps';
 import { ThemedText } from '@/components/themed-text';
 import { Avatar, Button, Card, Empty, ErrorNote, Loading, Meter, Screen, SectionLabel } from '@/components/ui';
@@ -40,11 +40,11 @@ export default function CouncilScreen() {
         <ThemedText type="subtitle" accessibilityRole="header">
           Your council
         </ThemedText>
+        <CitySwitcher />
         <ThemedText themeColor="textSecondary">
           How often each {city?.member_noun.toLowerCase() ?? 'member'} voted the way you did, focusing on votes where the council split.
         </ThemedText>
       </View>
-      <CityPicker />
       {rows.error ? <ErrorNote message={rows.error} onRetry={rows.reload} /> : null}
 
       {hasDistricts ? (

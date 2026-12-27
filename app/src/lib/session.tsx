@@ -23,6 +23,12 @@ interface SessionState {
   updateProfile(patch: Partial<Pick<Profile, 'jurisdiction_id' | 'notify_decided' | 'notify_upcoming' | 'district_id' | 'notify_impacts' | 'notify_subjects' | 'city_settings' | 'onboarded_at' | 'filters'>>): Promise<void>;
   /** Look at another city. Keeps the district picked in each one; alerts don't change. */
   switchCity(id: string): Promise<void>;
+  /** Cities this person has added, always including the one on screen. */
+  myCities: Jurisdiction[];
+  districtIn(cityId: string): string | null;
+  setDistrict(cityId: string, districtId: string | null): Promise<void>;
+  /** Forget a city's settings. Votes there are kept. */
+  removeCity(id: string): Promise<void>;
   signOut(): Promise<void>;
 }
 
@@ -103,13 +109,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [cityMissing, fallbackCity, userId]);
 
   const profileLoaded = !!userId && loaded?.userId === userId;
+  const city = jurisdictions.find((j) => j.id === savedCity) ?? jurisdictions[0] ?? null;
+  const cityId = city?.id;
   const value = useMemo<SessionState>(
     () => ({
       session,
       profile,
       profileLoaded,
       jurisdictions,
-      city: jurisdictions.find((j) => j.id === profile?.jurisdiction_id) ?? jurisdictions[0] ?? null,
+      city,
       isAnonymous: Boolean(session?.user.is_anonymous),
       async startAnonymous() {
         fail((await supabase.auth.signInAnonymously()).error);
@@ -127,12 +135,30 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         fail((await supabase.auth.verifyOtp({ email, token: code, type: 'email_change' })).error);
       },
       updateProfile,
+      myCities: jurisdictions.filter((j) => j.id === cityId || (profile && j.id in profile.city_settings)),
+      districtIn: (id) => (profile?.jurisdiction_id === id ? profile.district_id : (profile?.city_settings[id]?.district ?? null)),
+      async setDistrict(id, districtId) {
+        if (!profile) return;
+        const { district: _old, ...rest } = profile.city_settings[id] ?? {};
+        await updateProfile({
+          city_settings: { ...profile.city_settings, [id]: districtId ? { ...rest, district: districtId } : rest },
+          ...(profile.jurisdiction_id === id ? { district_id: districtId } : {}),
+        });
+      },
+      async removeCity(id) {
+        if (!profile) return;
+        const { [id]: _gone, ...rest } = profile.city_settings;
+        if (id !== cityId) return updateProfile({ city_settings: rest });
+        const next = jurisdictions.find((j) => j.id in rest);
+        if (!next) return; // always keep one
+        await updateProfile({ city_settings: rest, jurisdiction_id: next.id, district_id: rest[next.id]?.district ?? null });
+      },
       async switchCity(id) {
         if (!profile || profile.jurisdiction_id === id) return;
         const all = profile.city_settings;
         const from = profile.jurisdiction_id;
         const { district: _old, ...rest } = all[from] ?? {};
-        const next: Profile['city_settings'] = { ...all, [from]: profile.district_id ? { ...rest, district: profile.district_id } : rest };
+        const next: Profile['city_settings'] = { ...all, [id]: all[id] ?? {}, [from]: profile.district_id ? { ...rest, district: profile.district_id } : rest };
         await updateProfile({ jurisdiction_id: id, district_id: next[id]?.district ?? null, city_settings: next });
       },
       async signOut() {
@@ -141,7 +167,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         fail((await supabase.auth.signOut()).error);
       },
     }),
-    [session, profile, profileLoaded, jurisdictions, updateProfile],
+    [session, profile, profileLoaded, jurisdictions, city, cityId, updateProfile],
   );
 
   return <Ctx value={value}>{children}</Ctx>;

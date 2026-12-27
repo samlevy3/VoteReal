@@ -11,9 +11,11 @@ import { districtAt } from '@/lib/geo';
 import { useSession } from '@/lib/session';
 
 /** Pick your council district: by location (checked on the device) or from the list. */
-export function DistrictPicker({ reps, onPicked }: { reps: ReturnType<typeof useReps>; onPicked: () => void }) {
+export function DistrictPicker({ cityId, reps, onPicked }: { cityId: string; reps: ReturnType<typeof useReps>; onPicked: () => void }) {
   const theme = useTheme();
-  const { city, profile, updateProfile } = useSession();
+  const { jurisdictions, districtIn, setDistrict } = useSession();
+  const city = jurisdictions.find((j) => j.id === cityId);
+  const current = districtIn(cityId);
   const { districts, members, districtNoun, loaded } = reps;
   const [locating, setLocating] = useState(false);
   // Shown in the page: Alert does nothing on the web.
@@ -21,7 +23,7 @@ export function DistrictPicker({ reps, onPicked }: { reps: ReturnType<typeof use
 
   async function choose(id: string | null) {
     try {
-      await updateProfile({ district_id: id });
+      await setDistrict(cityId, id);
       onPicked();
     } catch (e) {
       setProblem(`That didn't save. ${(e as Error).message}`);
@@ -64,7 +66,7 @@ export function DistrictPicker({ reps, onPicked }: { reps: ReturnType<typeof use
       <SectionLabel>Or pick one</SectionLabel>
       {districts.map((d) => {
         const rep = members.find((m) => m.district_id === d.id);
-        const selected = profile?.district_id === d.id;
+        const selected = current === d.id;
         return (
           <Pressable key={d.id} accessibilityRole="button" accessibilityState={{ selected }} onPress={() => choose(d.id)}>
             <Card style={[styles.row, selected && { borderColor: theme.accent, borderWidth: 2 }]}>
@@ -78,7 +80,7 @@ export function DistrictPicker({ reps, onPicked }: { reps: ReturnType<typeof use
           </Pressable>
         );
       })}
-      {profile?.district_id ? <Button label={`Clear my ${districtNoun}`} variant="ghost" onPress={() => choose(null)} /> : null}
+      {current ? <Button label={`Clear my ${districtNoun}`} variant="ghost" onPress={() => choose(null)} /> : null}
       <View style={{ height: Spacing.three }} />
     </>
   );

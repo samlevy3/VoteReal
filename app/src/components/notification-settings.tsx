@@ -3,14 +3,13 @@ import { useCallback, useEffect, useState } from 'react';
 import { Alert, AppState, Linking, Platform, StyleSheet, Switch, View } from 'react-native';
 
 import { followCount } from '@/components/follow-picker';
-import { Chip } from '@/components/subject-filter';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, SectionLabel } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { getPushState, registerForPush, unregisterPush } from '@/lib/notifications';
 import type { PushState } from '@/lib/push-state';
 import { useSession } from '@/lib/session';
-import type { AlertMode, Profile } from '@/lib/types';
+import type { Profile } from '@/lib/types';
 
 const web = Platform.OS === 'web';
 
@@ -71,7 +70,7 @@ export function NotificationSettings() {
         {state === 'needs-install' ? <InstallSteps /> : null}
         {state === 'off' ? (
           <>
-            <ThemedText>Hear about new bills, upcoming votes and results. Pick what you want below.</ThemedText>
+            <ThemedText>Hear about new bills, upcoming votes and results. Choose what you get in each city under My cities.</ThemedText>
             <Button label="Turn on notifications" loading={busy} onPress={() => turn(true)} />
           </>
         ) : null}
@@ -122,24 +121,11 @@ function InstallSteps() {
   );
 }
 
-type Patch = Partial<Pick<Profile, 'city_settings' | 'notify_decided' | 'notify_upcoming'>>;
+type Patch = Partial<Pick<Profile, 'notify_decided' | 'notify_upcoming'>>;
 
 function Preferences({ profile, dim }: { profile: Profile; dim: boolean }) {
-  const { updateProfile, city, jurisdictions } = useSession();
-  const following = followCount(profile) > 0;
-  const modeOf = (id: string): AlertMode => profile.city_settings[id]?.alerts ?? 'none';
-
+  const { updateProfile } = useSession();
   const save = (patch: Patch) => updateProfile(patch).catch(fail);
-  const choose = (id: string, alerts: AlertMode) =>
-    save({ city_settings: { ...profile.city_settings, [id]: { ...profile.city_settings[id], alerts } } });
-
-  const modes: [AlertMode, string][] = [
-    ['all', 'Every bill'],
-    ['follow', 'What I follow'],
-    ['none', 'None'],
-  ];
-  // The city on screen first; the rest keep their usual order.
-  const cities = [...jurisdictions].sort((a, b) => Number(b.id === city?.id) - Number(a.id === city?.id));
 
   return (
     <Card style={{ gap: Spacing.three }}>
@@ -148,31 +134,13 @@ function Preferences({ profile, dim }: { profile: Profile; dim: boolean }) {
           These apply once notifications are on.
         </ThemedText>
       ) : null}
-      <View style={{ gap: Spacing.three }}>
-        <ThemedText type="smallBold">New bills</ThemedText>
-        {cities.map((c) => (
-          <View key={c.id} style={{ gap: Spacing.two }}>
-            <ThemedText>{c.name}</ThemedText>
-            <View style={styles.wrap}>
-              {modes.map(([id, label]) => (
-                <Chip key={id} label={label} selected={modeOf(c.id) === id} onPress={() => choose(c.id, id)} a11y={`New bill alerts for ${c.name}: ${label}`} />
-              ))}
-            </View>
-          </View>
-        ))}
-      </View>
-      {!following && cities.some((c) => modeOf(c.id) === 'follow') ? (
-        <ThemedText type="small" themeColor="textSecondary">
-          Pick at least one thing under “What I follow” to get these.
-        </ThemedText>
-      ) : null}
       <View>
         <ThemedText type="smallBold">Bills I voted on, in any city</ThemedText>
         <ToggleRow label="A council vote is coming up" value={profile.notify_upcoming} onChange={(v) => save({ notify_upcoming: v })} />
         <ToggleRow label="The council has decided" value={profile.notify_decided} onChange={(v) => save({ notify_decided: v })} />
       </View>
       <ThemedText type="small" themeColor="textSecondary">
-        We check twice a day and don&apos;t send at night. Several new bills arrive as one alert.
+        Alerts about new bills are set for each city, under My cities. We check twice a day and don&apos;t send at night. Several new bills arrive as one alert.
       </ThemedText>
     </Card>
   );
@@ -196,6 +164,5 @@ export function NotifyNudge() {
 
 const styles = StyleSheet.create({
   toggle: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three, paddingVertical: Spacing.two },
-  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
   step: { flexDirection: 'row', gap: Spacing.two },
 });
